@@ -1,0 +1,7 @@
+# Build output
+bin/
+*.wixobj
+*.wixpdb
+*.pdb
+tests/*.exe
+out/
