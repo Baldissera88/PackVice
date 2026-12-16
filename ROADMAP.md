@@ -46,6 +46,6 @@ PackVice already opens a log of a Sandbox run in [LogVice](https://github.com/Ba
 
 ### 7. Code signing
 
-The exe and the MSI are unsigned, so SmartScreen warns on a download, and AppLocker or WDAC need your own certificate. Signing them would remove the first and make the second easier. The build attestation stays, so a download can still be checked against the repository.
+The exe and the MSI are unsigned, so SmartScreen warns on a download, and AppLocker or WDAC need your own certificate. Signing them would remove the first and make the second easier.
 
 Wishes are welcome: Help > Suggest a feature.

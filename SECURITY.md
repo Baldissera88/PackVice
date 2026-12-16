@@ -42,7 +42,7 @@ PackVice runs as the user who starts it. It does not install a service, a schedu
 - **PSADT and winget are third parties.** PackVice reads the winget catalog and downloads the PSAppDeployToolkit template, and shows what it found. Check an app and its silent switches before you deploy them. PSADT stays a separate project under the LGPL-3.0 license.
 - **Code you read.** The source code is public, so you can see what PackVice does.
 
-What remains open, by design: the files of a release are not code signed, so SmartScreen warns and AppLocker or WDAC need your own certificate or a hash rule; `SHA256SUMS.txt` comes from the same release as the files, so it shows that a download is complete and unchanged on the way, not who made the release (the build attestation below covers that); someone who controls the GitHub release can hold back a newer release; and a tenant that gives the Microsoft Graph Command Line Tools app consent gives it to everyone who signs in with it, so an administrator who wants a narrower setup uses their own app registration.
+What remains open, by design: the files of a release are not code signed, so SmartScreen warns and AppLocker or WDAC need your own certificate or a hash rule; `SHA256SUMS.txt` comes from the same release as the files, so it shows that a download is complete and unchanged on the way, not who made the release; someone who controls the GitHub release can hold back a newer release; and a tenant that gives the Microsoft Graph Command Line Tools app consent gives it to everyone who signs in with it, so an administrator who wants a narrower setup uses their own app registration.
 
 ## Checking a download
 
@@ -60,12 +60,6 @@ On Linux or macOS, in the folder with the downloads:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
-```
-
-Every release is built by [GitHub Actions](https://github.com/Baldissera88/PackVice/actions/workflows/build.yml) from the source in this repository, and the build is attested. Check that a file was built there from this repository:
-
-```powershell
-gh attestation verify .\PackVice.msi -R Baldissera88/PackVice
 ```
 
 The hashes are also in the release notes. When a release is code signed, the file properties and the UAC prompt also show the publisher.
