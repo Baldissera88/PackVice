@@ -103,7 +103,7 @@ namespace PackVice
             {
                 l.BackColor = Color.Transparent;
                 string tag = l.Tag as string;
-                l.ForeColor = tag == "muted" ? t.Text2 : tag == "warn" ? t.WarnFg : t.Text;
+                l.ForeColor = tag == "muted" ? t.Text2 : tag == "warn" ? t.WarnFg : tag == "accent" ? t.Accent : t.Text;
                 return false;
             }
             GroupBox gb = c as GroupBox;

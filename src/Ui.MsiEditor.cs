@@ -451,20 +451,20 @@ namespace PackVice
             }
             string[] values = Ui.Prompt(FindForm(), "Add row to " + table.Name, labels, null, hints);
             if (values == null) return;
-            try
+            object[] row = new object[values.Length];
+            for (int i = 0; i < values.Length; i++)
             {
-                object[] row = new object[values.Length];
-                for (int i = 0; i < values.Length; i++)
-                {
-                    if (table.Columns[i].IsBinary) row[i] = values[i].Trim().Length == 0 ? null : (object)new StreamFile(values[i].Trim().Trim('"'));
-                    else row[i] = values[i].Length == 0 ? null : values[i];
-                }
-                db.InsertRow(table, row);
-                dirty = true;
-                LoadTable(table.Name);
-                UpdateUi();
+                if (table.Columns[i].IsBinary) row[i] = values[i].Trim().Length == 0 ? null : (object)new StreamFile(values[i].Trim().Trim('"'));
+                else row[i] = values[i].Length == 0 ? null : values[i];
             }
-            catch (Exception ex) { Error(ex); }
+            MsiDatabase target = db;
+            MsiTable into = table;
+            Run("Adding a row to " + into.Name, delegate () { target.InsertRow(into, row); }, delegate
+            {
+                dirty = true;
+                LoadTable(into.Name);
+                UpdateUi();
+            });
         }
 
         void DeleteRows()
@@ -483,14 +483,19 @@ namespace PackVice
             }
             if (rows.Count == 0) return;
             if (MessageBox.Show(FindForm(), "Delete " + rows.Count + " row(s) from " + table.Name + "?", AppInfo.Name, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
-            try
+            MsiDatabase target = db;
+            MsiTable from = table;
+            List<object[]> gone = new List<object[]>();
+            foreach (DataRow r in rows) gone.Add(originals[r]);
+            Run("Deleting " + gone.Count + (gone.Count == 1 ? " row" : " rows"), delegate ()
             {
-                foreach (DataRow r in rows) db.DeleteRow(table, originals[r]);
+                foreach (object[] r in gone) target.DeleteRow(from, r);
+            }, delegate
+            {
                 dirty = true;
-                LoadTable(table.Name);
+                LoadTable(from.Name);
                 UpdateUi();
-            }
-            catch (Exception ex) { Error(ex); }
+            });
         }
 
         void ExportBinary()
@@ -675,10 +680,13 @@ namespace PackVice
                 s.Title = r[0]; s.Subject = r[1]; s.Author = r[2]; s.Keywords = r[3]; s.Comments = r[4]; s.Template = r[5]; s.RevisionNumber = r[6];
                 s.PageCount = int.Parse(r[7]); s.WordCount = int.Parse(r[8]); s.Security = int.Parse(r[9]);
                 s.LastSaved = DateTime.Now;
-                db.SetSummary(s);
-                dirty = true;
-                UpdateUi();
-                Log("Summary information changed. Note: an MST does not carry summary changes, only table changes.");
+                MsiDatabase target = db;
+                Run("Saving the summary information", delegate () { target.SetSummary(s); }, delegate
+                {
+                    dirty = true;
+                    UpdateUi();
+                    Log("Summary information changed. Note: an MST does not carry summary changes, only table changes.");
+                });
             }
             catch (Exception ex) { Error(ex); }
         }

@@ -32,7 +32,10 @@ namespace PackVice
             w.Bool("asSystem", o.AsSystem);
             w.Bool("bit32", o.Run32Bit);
             w.Num("timeoutMinutes", (long)(o.TimeoutMinutes < 1 ? 1 : o.TimeoutMinutes));
-            w.Bool("testUninstall", !o.Discover && o.TestUninstall && !string.IsNullOrEmpty(p.UninstallCommand));
+            UninstallMode mode = o.EffectiveUninstall;
+            w.Bool("testUninstall", (mode == UninstallMode.Right && !string.IsNullOrEmpty(p.UninstallCommand)) || mode == UninstallMode.Wait);
+            w.Str("uninstallMode", UninstallModes.Key(mode));
+            w.Num("waitMinutes", (long)SandboxOptions.WaitMinutes);
             w.Bool("discover", o.Discover);
             w.Bool("closeWhenDone", o.CloseWhenDone);
             w.End();
@@ -54,13 +57,15 @@ namespace PackVice
         // Tools\run.ps1: the logon command.
         public static string Run(SandboxOptions o)
         {
-            bool uninstall = !o.Discover && o.TestUninstall && o.Package != null && !string.IsNullOrEmpty(o.Package.UninstallCommand);
+            UninstallMode mode = o.EffectiveUninstall;
+            bool uninstall = mode == UninstallMode.Right && o.Package != null && !string.IsNullOrEmpty(o.Package.UninstallCommand);
             StringBuilder sb = new StringBuilder();
             sb.Append(RunHead);
             sb.Append(RunInstall);
             if (!o.Discover) sb.Append(RunDetect);
             sb.Append(RunArp);
             if (uninstall) sb.Append(RunUninstall);
+            if (mode == UninstallMode.Wait) sb.Append(RunWait);
             sb.Append(RunTail);
             return Lines(sb.ToString());
         }
@@ -103,8 +108,40 @@ function Copy-LocalLogs {
         ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $results ('logs\' + $_.Name)) -Force -ErrorAction SilentlyContinue }
 }
 
-function Write-Status([string]$Step, [string]$State) {
-    Save-Json (Join-Path $results 'status.json') ([ordered]@{ step = $Step; state = $State; utc = Get-Now })
+function Write-Status([string]$Step, [string]$State, [int]$Attempt = 0) {
+    $status = [ordered]@{ step = $Step; state = $State; utc = Get-Now }
+    if ($Attempt -gt 0) { $status['attempt'] = $Attempt }
+    Save-Json (Join-Path $results 'status.json') $status
+}
+
+function Save-Steps {
+    Copy-LocalLogs
+    $logs = @(Get-ChildItem -LiteralPath (Join-Path $results 'logs') -File -ErrorAction SilentlyContinue | ForEach-Object { 'logs\' + $_.Name })
+    Save-Json (Join-Path $results 'steps.json') ([ordered]@{ version = 2; mode = [string]$config.uninstallMode; steps = @($steps); arpNew = @($arpNew); arpLeft = @($arpLeft); logs = $logs; error = $errorText })
+}
+
+function Add-RequestLog([string]$Text) {
+    Add-Content -LiteralPath (Join-Path $results 'logs\requests.log') -Value ((Get-Now) + ' ' + $Text) -ErrorAction SilentlyContinue
+}
+
+# A request that PackVice wrote: at most 8 KB of JSON. An uninstall request has a whole number as id that is higher than the
+# last one, and a one-line command of at most 4000 characters. Anything else is refused and logged. Returns $null then.
+function Read-Request([string]$Path, [long]$LastId, [bool]$NeedCommand) {
+    try {
+        if ((Get-Item -LiteralPath $Path).Length -gt 8192) { Add-RequestLog 'A request was refused: the file is too large.'; return $null }
+        $data = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($null -eq $data) { Add-RequestLog 'A request was refused: it is empty.'; return $null }
+        if (-not $NeedCommand) { return [pscustomobject]@{ id = [long]0; command = '' } }
+        if ($data.id -isnot [int] -and $data.id -isnot [long]) { Add-RequestLog 'A request was refused: the id is not a number.'; return $null }
+        $id = [long]$data.id
+        if ($id -le $LastId) { Add-RequestLog 'A request was refused: the id is not higher than the last one.'; return $null }
+        $command = [string]$data.command
+        if ([string]::IsNullOrWhiteSpace($command) -or $command.Length -gt 4000 -or $command -match '[\x00-\x08\x0A-\x1F]') { Add-RequestLog 'A request was refused: the command is empty, too long or has more than one line.'; return $null }
+        return [pscustomobject]@{ id = $id; command = $command }
+    } catch {
+        Add-RequestLog ('A request was refused: ' + $_.Exception.Message)
+        return $null
+    }
 }
 
 function Get-Text($Key, [string]$Name) {
@@ -154,16 +191,18 @@ function Get-Arp {
     return $list
 }
 
-function Invoke-Step([string]$Name) {
-    Write-Status $Name 'running'
-    $localFile = Join-Path $localResults ($Name + '.json')
-    $resultFile = Join-Path $results ($Name + '.json')
+function Invoke-Step([string]$Name, [int]$Attempt = 0) {
+    $suffix = ''
+    if ($Attempt -gt 0) { $suffix = '-' + $Attempt }
+    Write-Status $Name 'running' $Attempt
+    $localFile = Join-Path $localResults ($Name + $suffix + '.json')
+    $resultFile = Join-Path $results ($Name + $suffix + '.json')
     Remove-Item -LiteralPath $localFile, $resultFile -ErrorAction SilentlyContinue
     $script = Join-Path $localTools 'step.ps1'
     $startError = $null
     if ($config.asSystem) {
-        $taskName = 'PackVice-' + $Name
-        $action = New-ScheduledTaskAction -Execute (Join-Path $env:windir 'System32\WindowsPowerShell\v1.0\powershell.exe') -Argument ('-NoProfile -ExecutionPolicy Bypass -File ""' + $script + '"" -Step ' + $Name)
+        $taskName = 'PackVice-' + $Name + $suffix
+        $action = New-ScheduledTaskAction -Execute (Join-Path $env:windir 'System32\WindowsPowerShell\v1.0\powershell.exe') -Argument ('-NoProfile -ExecutionPolicy Bypass -File ""' + $script + '"" -Step ' + $Name + ' -Attempt ' + $Attempt)
         $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
         $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
         $null = Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Settings $settings -Force
@@ -184,13 +223,13 @@ function Invoke-Step([string]$Name) {
                 Start-Sleep -Seconds 2
                 if (-not (Test-Path -LiteralPath $localFile)) {
                     $info = Get-ScheduledTaskInfo -TaskName $taskName
-                    $startError = 'The step stopped without a result (task result 0x' + ([uint32]$info.LastTaskResult).ToString('X') + '). See logs\step-' + $Name + '.log.'
+                    $startError = 'The step stopped without a result (task result 0x' + ([uint32]$info.LastTaskResult).ToString('X') + '). See logs\step-' + $Name + $suffix + '.log.'
                 }
             }
         }
         Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
     } else {
-        & (Join-Path $env:windir 'System32\WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File $script -Step $Name
+        & (Join-Path $env:windir 'System32\WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File $script -Step $Name -Attempt $Attempt
     }
     Copy-LocalLogs
     if (Test-Path -LiteralPath $localFile) {
@@ -240,6 +279,54 @@ try {
     $arpLeft = @($arpNew | Where-Object { $stay.ContainsKey($_.keyPath + '|' + $_.view32) })
 ";
 
+        const string RunWait = @"    Save-Steps
+    $attempt = 0
+    $lastId = [long]0
+    $finished = $false
+    $waitLimit = [int]$config.waitMinutes
+    $waitUntil = (Get-Date).AddMinutes($waitLimit)
+    $beat = Get-Date
+    Write-Status 'waiting-uninstall' 'waiting'
+    while (-not $finished -and (Get-Date) -lt $waitUntil) {
+        $finishFile = Join-Path $results 'finish-request.json'
+        $requestFile = Join-Path $results 'uninstall-request.json'
+        if (Test-Path -LiteralPath $finishFile) {
+            $request = Read-Request $finishFile 0 $false
+            Remove-Item -LiteralPath $finishFile -Force -ErrorAction SilentlyContinue
+            if ($null -ne $request) { $finished = $true }
+        } elseif (Test-Path -LiteralPath $requestFile) {
+            $request = Read-Request $requestFile $lastId $true
+            Remove-Item -LiteralPath $requestFile -Force -ErrorAction SilentlyContinue
+            if ($null -ne $request) {
+                $lastId = $request.id
+                $attempt++
+                Save-Json (Join-Path $localTools ('request-' + $attempt + '.json')) ([ordered]@{ id = $request.id; command = $request.command })
+                $r = Invoke-Step 'uninstall' $attempt
+                $null = $steps.Add($r)
+                $r = Invoke-Step 'detect-uninstall' $attempt
+                $null = $steps.Add($r)
+                Write-Status 'arp-after-uninstall' 'running' $attempt
+                $afterUninstall = @(Get-Arp)
+                Save-Json (Join-Path $results ('arp-after-uninstall-' + $attempt + '.json')) $afterUninstall
+                $stay = @{}
+                foreach ($a in $afterUninstall) { $stay[$a.keyPath + '|' + $a.view32] = $true }
+                $arpLeft = @($arpNew | Where-Object { $stay.ContainsKey($_.keyPath + '|' + $_.view32) })
+                Save-Steps
+                Write-Status 'waiting-uninstall' 'waiting' $attempt
+                $waitUntil = (Get-Date).AddMinutes($waitLimit)
+                $beat = Get-Date
+            }
+        } else {
+            Start-Sleep -Seconds 2
+            if (((Get-Date) - $beat).TotalSeconds -ge 10) {
+                Write-Status 'waiting-uninstall' 'waiting' $attempt
+                $beat = Get-Date
+            }
+        }
+    }
+    if (-not $finished) { $errorText = 'No answer came in ' + $waitLimit + ' minutes, so the test ended by itself.' }
+";
+
         const string RunTail = @"    Write-Status 'logs' 'running'
     $sources = @(
         @{ Folder = 'C:\Windows\Temp'; Tag = 'windows-temp' },
@@ -254,9 +341,7 @@ try {
 } catch {
     $errorText = $_.Exception.Message
 } finally {
-    Copy-LocalLogs
-    $logs = @(Get-ChildItem -LiteralPath (Join-Path $results 'logs') -File -ErrorAction SilentlyContinue | ForEach-Object { 'logs\' + $_.Name })
-    Save-Json (Join-Path $results 'steps.json') ([ordered]@{ version = 2; steps = @($steps); arpNew = @($arpNew); arpLeft = @($arpLeft); logs = $logs; error = $errorText })
+    Save-Steps
     Set-Content -LiteralPath (Join-Path $results 'done.flag') -Value 'done'
     Write-Status 'done' 'done'
     if ($config.closeWhenDone) {
@@ -269,7 +354,8 @@ try {
         const string StepScript = @"param(
     [Parameter(Mandatory = $true)]
     [ValidateSet('install', 'uninstall', 'detect-install', 'detect-uninstall')]
-    [string]$Step
+    [string]$Step,
+    [int]$Attempt = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -278,7 +364,9 @@ $results = Join-Path $root 'Local\Results'
 $tools = Join-Path $root 'Local\Tools'
 $work = Join-Path $root 'Work'
 $null = New-Item -ItemType Directory -Force -Path (Join-Path $results 'logs')
-Start-Transcript -LiteralPath (Join-Path $results ('logs\step-' + $Step + '.log')) -Force | Out-Null
+$suffix = ''
+if ($Attempt -gt 0) { $suffix = '-' + $Attempt }
+Start-Transcript -LiteralPath (Join-Path $results ('logs\step-' + $Step + $suffix + '.log')) -Force | Out-Null
 $config = Get-Content -LiteralPath (Join-Path $tools 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 
 function Get-Now {
@@ -292,7 +380,9 @@ function Save-Json([string]$Path, $Value) {
 
 $started = Get-Now
 if ($Step -eq 'install' -or $Step -eq 'uninstall') {
-    if ($Step -eq 'install') { $command = $config.install } else { $command = $config.uninstall }
+    if ($Step -eq 'install') { $command = $config.install }
+    elseif ($Attempt -gt 0) { $command = [string](Get-Content -LiteralPath (Join-Path $tools ('request-' + $Attempt + '.json')) -Raw -Encoding UTF8 | ConvertFrom-Json).command }
+    else { $command = $config.uninstall }
     $cmd = Join-Path $env:windir 'System32\cmd.exe'
     if ($config.bit32 -and [Environment]::Is64BitOperatingSystem) { $cmd = Join-Path $env:windir 'SysWOW64\cmd.exe' }
     $exitCode = -1
@@ -317,8 +407,9 @@ if ($Step -eq 'install' -or $Step -eq 'uninstall') {
     } catch {
         $problem = $_.Exception.Message
     }
-    Save-Json (Join-Path $results ($Step + '.json')) ([ordered]@{
+    Save-Json (Join-Path $results ($Step + $suffix + '.json')) ([ordered]@{
         name = $Step
+        attempt = $Attempt
         command = $command
         exitCode = $exitCode
         startedUtc = $started
@@ -332,8 +423,9 @@ if ($Step -eq 'install' -or $Step -eq 'uninstall') {
     $output = & (Join-Path $env:windir 'System32\WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tools 'detect.ps1')
     $exitCode = $LASTEXITCODE
     $text = ($output | Out-String).Trim()
-    Save-Json (Join-Path $results ($Step + '.json')) ([ordered]@{
+    Save-Json (Join-Path $results ($Step + $suffix + '.json')) ([ordered]@{
         name = $Step
+        attempt = $Attempt
         detected = ($exitCode -eq 0 -and $text.Length -gt 0)
         output = $text
         exitCode = $exitCode

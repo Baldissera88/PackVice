@@ -460,7 +460,7 @@ namespace PackVice
             SandboxOptions o = SandboxOptions.FromSettings();
             o.Package = p;
             o.Discover = true;
-            o.TestUninstall = false;
+            o.Uninstall = UninstallMode.None;
             SandboxFacts facts = null;
             SandboxRun prepared = null;
             SandboxStatus now = SandboxStatus.Ready;
@@ -730,12 +730,16 @@ namespace PackVice
                 d.Filter = "PackVice project (*.pvproj)|*.pvproj";
                 d.FileName = (name.Text.Length > 0 ? Regex.Replace(name.Text, @"[\\/:*?""<>|]", "") : "project") + ".pvproj";
                 if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
-                try
+                MsiProject project = Gather();
+                string target = d.FileName;
+                Run("Saving " + Path.GetFileName(target), delegate ()
                 {
-                    using (FileStream fs = File.Create(d.FileName)) new XmlSerializer(typeof(MsiProject)).Serialize(fs, Gather());
-                    Log("Saved project " + d.FileName);
-                }
-                catch (Exception ex) { Error(ex); }
+                    using (FileStream fs = File.Create(target)) new XmlSerializer(typeof(MsiProject)).Serialize(fs, project);
+                }, delegate
+                {
+                    Log("Saved project " + target);
+                    ShowDone("Saved the project " + Path.GetFileName(target) + ".", target, OpenFolderAction(target, "Show the file"));
+                });
             }
         }
 
@@ -750,12 +754,15 @@ namespace PackVice
 
         void LoadProject(string path)
         {
-            try
+            MsiProject loaded = null;
+            Run("Reading " + Path.GetFileName(path), delegate ()
             {
-                using (FileStream fs = File.OpenRead(path)) ShowProject((MsiProject)new XmlSerializer(typeof(MsiProject)).Deserialize(fs));
+                using (FileStream fs = File.OpenRead(path)) loaded = (MsiProject)new XmlSerializer(typeof(MsiProject)).Deserialize(fs);
+            }, delegate
+            {
+                ShowProject(loaded);
                 Log("Loaded project " + path + ". Raise the version before you build an update.");
-            }
-            catch (Exception ex) { Error(ex); }
+            });
         }
     }
 }

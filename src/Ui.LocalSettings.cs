@@ -97,6 +97,12 @@ namespace PackVice
             NumericUpDown timeout = LocalUi.Number(1, 240, Settings.GetInt(PrefKeys.SandboxTimeoutMinutes, 30, 1, 240), 70);
             timeout.ValueChanged += delegate { Settings.Set(PrefKeys.SandboxTimeoutMinutes, ((int)timeout.Value).ToString()); };
             g.Add("Time limit per step (minutes)", timeout);
+            ComboBox mode = Ui.Combo(UninstallModes.Label(UninstallMode.Right), UninstallModes.Label(UninstallMode.Wait), UninstallModes.Label(UninstallMode.None));
+            mode.SelectedIndex = (int)UninstallModes.Parse(Settings.Get(PrefKeys.SandboxUninstallMode, "right"));
+            mode.Width = Dpi.S(300);
+            mode.SelectedIndexChanged += delegate { Settings.Set(PrefKeys.SandboxUninstallMode, UninstallModes.Key((UninstallMode)Math.Max(0, mode.SelectedIndex))); };
+            g.Add("Uninstall", Ui.Row(mode));
+            g.Note("Wait: the sandbox stays open after the install, and you uninstall with a button on the page when you are ready.");
             CheckBox close = Ui.Check("Close the sandbox when the test is done", Settings.GetBool(PrefKeys.SandboxCloseWhenDone, false));
             close.CheckedChanged += delegate { Settings.SetBool(PrefKeys.SandboxCloseWhenDone, close.Checked); };
             g.Add(null, close);

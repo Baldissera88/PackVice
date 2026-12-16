@@ -1,0 +1,91 @@
+﻿{
+    "version":  2,
+    "mode":  "wait",
+    "steps":  [
+        {
+            "name":  "install",
+            "command":  "msiexec /i \"ExampleNotes.msi\" /qn /norestart /l*v C:\\PackVice\\Local\\Results\\logs\\install-msi.log",
+            "exitCode":  0,
+            "startedUtc":  "2026-12-15T10:01:02Z",
+            "endedUtc":  "2026-12-15T10:01:40Z",
+            "timedOut":  false,
+            "asSystem":  true,
+            "bit32":  true,
+            "error":  null
+        },
+        {
+            "name":  "detect-install",
+            "detected":  true,
+            "output":  "Detected",
+            "exitCode":  0
+        },
+        {
+            "name":  "uninstall",
+            "attempt":  1,
+            "command":  "msiexec /x {6F1C2A40-5B7D-4E19-9A3C-0D8E1F2B3C4D} /qn /norestart /l*v C:\\PackVice\\Local\\Results\\logs\\uninstall-msi-1.log",
+            "exitCode":  1603,
+            "startedUtc":  "2026-12-15T10:05:00Z",
+            "endedUtc":  "2026-12-15T10:05:20Z",
+            "timedOut":  false,
+            "asSystem":  true,
+            "bit32":  true,
+            "error":  null
+        },
+        {
+            "name":  "detect-uninstall",
+            "attempt":  1,
+            "detected":  true,
+            "output":  "Detected",
+            "exitCode":  0
+        },
+        {
+            "name":  "uninstall",
+            "attempt":  2,
+            "command":  "\"C:\\Program Files\\Example Notes\\Uninstall.exe\" /S",
+            "exitCode":  0,
+            "startedUtc":  "2026-12-15T10:08:00Z",
+            "endedUtc":  "2026-12-15T10:08:30Z",
+            "timedOut":  false,
+            "asSystem":  true,
+            "bit32":  true,
+            "error":  null
+        },
+        {
+            "name":  "detect-uninstall",
+            "attempt":  2,
+            "detected":  false,
+            "output":  "",
+            "exitCode":  1
+        }
+    ],
+    "arpNew":  [
+        {
+            "keyPath":  "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{6F1C2A40-5B7D-4E19-9A3C-0D8E1F2B3C4D}",
+            "view32":  false,
+            "displayName":  "Example Notes",
+            "displayVersion":  "4.2.0",
+            "publisher":  "Example Software",
+            "uninstallString":  "MsiExec.exe /X{6F1C2A40-5B7D-4E19-9A3C-0D8E1F2B3C4D}",
+            "quietUninstallString":  null,
+            "productCode":  "{6F1C2A40-5B7D-4E19-9A3C-0D8E1F2B3C4D}"
+        },
+        {
+            "keyPath":  "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Example Notes",
+            "view32":  false,
+            "displayName":  "Example Notes 4.2",
+            "displayVersion":  "4.2",
+            "publisher":  "Example Software",
+            "uninstallString":  "\"C:\\Program Files\\Example Notes\\Uninstall.exe\"",
+            "quietUninstallString":  null,
+            "productCode":  null
+        }
+    ],
+    "arpLeft":  [],
+    "logs":  [
+        "logs\\install-msi.log",
+        "logs\\step-uninstall-1.log",
+        "logs\\step-uninstall-2.log",
+        "logs\\requests.log"
+    ],
+    "error":  null
+}

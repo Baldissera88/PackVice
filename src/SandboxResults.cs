@@ -12,6 +12,8 @@ namespace PackVice
         public int? ExitCode;
         public DateTime? StartedUtc, EndedUtc;
         public bool TimedOut, AsSystem, Bit32;
+        // The number of the uninstall attempt in a sandbox that waits for the button (1, 2, ...). 0: not an attempt.
+        public int Attempt;
         // detect steps only
         public bool? Detected;
 
@@ -74,11 +76,35 @@ namespace PackVice
         // Paths relative to the results folder
         public List<string> Logs = new List<string>();
         public string Error;
+        // right (the default, also for old results), wait or none: what the person chose for the uninstall
+        public string Mode = "right";
+        // The sandbox window was closed before Finish. The report ends where the sandbox stopped.
+        public bool Closed;
 
+        public bool WaitMode { get { return string.Equals(Mode, "wait", StringComparison.OrdinalIgnoreCase); } }
+
+        // The step by name. With attempts it is the last one.
         public SandboxStep Step(string name)
         {
-            foreach (SandboxStep s in Steps) if (string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)) return s;
-            return null;
+            SandboxStep found = null;
+            foreach (SandboxStep s in Steps) if (string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)) found = s;
+            return found;
+        }
+
+        // The step of one attempt (an uninstall and its detection after it).
+        public SandboxStep StepFor(string name, int attempt)
+        {
+            SandboxStep found = null;
+            foreach (SandboxStep s in Steps) if (string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase) && s.Attempt == attempt) found = s;
+            return found;
+        }
+
+        // The uninstall steps in the order they ran: one without a button, or one for every press of Uninstall now.
+        public List<SandboxStep> Uninstalls()
+        {
+            List<SandboxStep> l = new List<SandboxStep>();
+            foreach (SandboxStep s in Steps) if (string.Equals(s.Name, "uninstall", StringComparison.OrdinalIgnoreCase)) l.Add(s);
+            return l;
         }
 
         public string LogPath(string relative)
@@ -147,7 +173,8 @@ namespace PackVice
                     return v;
                 }
                 v.Outcome = SandboxOutcome.Failed;
-                v.Problems.Add(string.IsNullOrEmpty(Error)
+                v.Problems.Add(Closed ? "The Windows Sandbox window was closed before the install ran."
+                    : string.IsNullOrEmpty(Error)
                     ? "The sandbox ended before the install ran."
                     : "The test stopped before the install ran: " + Error);
                 return v;
@@ -171,7 +198,9 @@ namespace PackVice
             SandboxStep uninstall = Step("uninstall");
             if (uninstall == null)
             {
-                v.Notes.Add("The uninstall was not tested.");
+                if (string.Equals(Mode, "none", StringComparison.OrdinalIgnoreCase)) v.Notes.Add("The uninstall was not tested, because you chose not to uninstall.");
+                else if (WaitMode) v.Notes.Add(Closed ? "The uninstall was not tested: the sandbox was closed before you tried it." : "The uninstall was not tested: you finished without uninstalling.");
+                else v.Notes.Add("The uninstall was not tested.");
             }
             else
             {
@@ -179,11 +208,22 @@ namespace PackVice
                 else if (!uninstall.ExitCode.HasValue) v.Problems.Add("The uninstall did not return an exit code.");
                 else if (!Passes(uninstall.ExitCode.Value, codes))
                     v.Problems.Add("The uninstall ended with exit code " + uninstall.ExitCode.Value.ToString(CultureInfo.InvariantCulture) + " (" + Meaning(uninstall.ExitCode.Value, codes) + ").");
-                SandboxStep after = Step("detect-uninstall");
+                SandboxStep after = StepFor("detect-uninstall", uninstall.Attempt);
                 if (after != null && after.Detected == true)
                     v.Problems.Add("Uninstalled, but the detection rule still finds the app. The rule may match something that stays behind, or the uninstall left the app in place.");
             }
 
+            // The earlier attempts of a sandbox that waited: the report is about the last one.
+            List<SandboxStep> all = Uninstalls();
+            for (int i = 0; i + 1 < all.Count; i++)
+            {
+                SandboxStep a = all[i];
+                SandboxStep ad = StepFor("detect-uninstall", a.Attempt);
+                string what = a.TimedOut ? "stopped after the time limit" : a.ExitCode.HasValue ? "exit code " + a.ExitCode.Value.ToString(CultureInfo.InvariantCulture) : "no exit code";
+                string left = ad == null ? "" : ad.Detected == true ? ", the app was still detected" : ", the app was not detected afterwards";
+                v.Notes.Add("Earlier attempt " + (a.Attempt > 0 ? a.Attempt.ToString(CultureInfo.InvariantCulture) : (i + 1).ToString(CultureInfo.InvariantCulture)) + ": " + what + left + ".");
+            }
+            if (Closed && uninstall != null) v.Notes.Add("The Windows Sandbox window was closed before you finished. This report ends there.");
             if (!string.IsNullOrEmpty(Error)) v.Notes.Add("The sandbox script reported: " + Error);
             foreach (SandboxArpEntry e in ArpLeft)
             {
@@ -203,21 +243,28 @@ namespace PackVice
     {
         public string Step, State;
         public DateTime? Utc;
+        // The uninstall attempt of a sandbox that waits, 0 before the first.
+        public int Attempt;
+
+        // The sandbox has installed and waits for the person to uninstall or finish.
+        public bool IsWaiting { get { return Step == "waiting-uninstall"; } }
 
         public string Text
         {
             get
             {
+                string tail = Attempt > 1 && Step != "waiting-uninstall" && Step != "logs" && Step != "done" ? " (attempt " + Attempt.ToString(CultureInfo.InvariantCulture) + ")" : "";
                 switch (Step)
                 {
+                    case "waiting-uninstall": return "The app is installed and the sandbox waits for you";
                     case "copy": return "Copying the package";
                     case "arp-before": return "Reading the installed apps";
                     case "install": return "Installing";
                     case "detect-install": return "Checking the detection rule";
                     case "arp-after": return "Reading the installed apps again";
-                    case "uninstall": return "Uninstalling";
-                    case "detect-uninstall": return "Checking the detection rule again";
-                    case "arp-after-uninstall": return "Looking for what the uninstall left behind";
+                    case "uninstall": return "Uninstalling" + tail;
+                    case "detect-uninstall": return "Checking the detection rule again" + tail;
+                    case "arp-after-uninstall": return "Looking for what the uninstall left behind" + tail;
                     case "logs": return "Collecting logs";
                     case "done": return "Done";
                 }
@@ -263,6 +310,8 @@ namespace PackVice
             long? ver = Json.Long(Json.Get(d, "version"));
             r.Version = ver.HasValue ? (int)ver.Value : 0;
             r.Error = Json.Text(Json.Get(d, "error"));
+            string mode = Json.Text(Json.Get(d, "mode"));
+            if (string.Equals(mode, "wait", StringComparison.OrdinalIgnoreCase) || string.Equals(mode, "none", StringComparison.OrdinalIgnoreCase)) r.Mode = mode.ToLowerInvariant();
             foreach (object o in List(Json.Get(d, "steps")))
             {
                 Dictionary<string, object> s = o as Dictionary<string, object>;
@@ -281,6 +330,8 @@ namespace PackVice
                 st.AsSystem = Flag(Json.Get(s, "asSystem")) == true;
                 st.Bit32 = Flag(Json.Get(s, "bit32")) == true;
                 st.Detected = Flag(Json.Get(s, "detected"));
+                long? attempt = Json.Long(Json.Get(s, "attempt"));
+                if (attempt.HasValue && attempt.Value > 0 && attempt.Value < 1000) st.Attempt = (int)attempt.Value;
                 r.Steps.Add(st);
             }
             ReadEntries(Json.Get(d, "arpNew"), r.ArpNew);
@@ -326,6 +377,8 @@ namespace PackVice
                 s.Step = Json.Text(Json.Get(d, "step"));
                 s.State = Json.Text(Json.Get(d, "state"));
                 s.Utc = Time(Json.Get(d, "utc"));
+                long? attempt = Json.Long(Json.Get(d, "attempt"));
+                if (attempt.HasValue && attempt.Value > 0 && attempt.Value < 1000) s.Attempt = (int)attempt.Value;
                 return s;
             }
             catch (Exception) { return null; }

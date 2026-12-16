@@ -23,6 +23,8 @@ namespace PackVice
             string t = (text ?? "").ToLowerInvariant();
             // Publish to Intune says it itself, with the time.
             if (t.IndexOf("intune is processing", StringComparison.Ordinal) >= 0 || t.IndexOf("waiting for intune", StringComparison.Ordinal) >= 0) return null;
+            // A sandbox that waits for the person is not slow, it waits on purpose.
+            if (t.IndexOf("sandbox is open", StringComparison.Ordinal) >= 0 || t.IndexOf("waits for you", StringComparison.Ordinal) >= 0) return null;
             if (t.IndexOf("sandbox", StringComparison.Ordinal) >= 0)
             {
                 if (seconds < 90 && (t.IndexOf("start", StringComparison.Ordinal) >= 0 || seconds < 45)) return "Windows Sandbox can take a minute to start the first time.";

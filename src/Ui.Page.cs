@@ -363,9 +363,12 @@ namespace PackVice
             {
                 // One job at a time on a page: this one starts when the running one has ended.
                 // The same job again (Enter pressed twice) is not queued twice.
+                // The busy label belongs to this job: it is kept with it, and dropped with it.
+                string queuedLabel = NextBusyLabel;
+                NextBusyLabel = null;
                 if (string.Equals(busyText, lastBusyText, StringComparison.Ordinal) || waitingTexts.Contains(busyText)) return;
                 waitingTexts.Add(busyText);
-                waiting.Enqueue(delegate { waitingTexts.Remove(busyText); RunCore(busyText, work, done, withJob); });
+                waiting.Enqueue(delegate { waitingTexts.Remove(busyText); NextBusyLabel = queuedLabel; RunCore(busyText, work, done, withJob); });
                 return;
             }
             Job job = new Job(this);

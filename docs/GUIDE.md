@@ -247,14 +247,22 @@ After the file is made, hand it on: **Test in Sandbox**, **Publish to Intune** o
 
 1. Choose the **Source folder** and **Setup file**, or an `.intunewin` file. Arriving from another page fills this in.
 2. Check the **Install command**, the **Uninstall command** and the **Detection rules**. Rules are edited on Publish to Intune and Intune package.
-3. Check the options: **Memory**, **Turn on networking**, **Run as SYSTEM, like Intune**, **Run the commands as 32-bit, like the Intune Management Extension**, **Test the uninstall**, **Close the sandbox when the test is done** and the **time limit per step**. The defaults are in Settings.
+3. Check the options: **Memory**, **Turn on networking**, **Run as SYSTEM, like Intune**, **Run the commands as 32-bit, like the Intune Management Extension**, the **Uninstall** choice (below), **Close the sandbox when the test is done** and the **time limit per step**. The defaults are in Settings.
 4. Select **Start the sandbox test**.
 
-PackVice starts Windows Sandbox. It installs, runs the detection rules, uninstalls, runs the rules again and looks for what the uninstall left behind. You can watch the steps on the page, and leave the page while it runs.
+PackVice starts Windows Sandbox. It installs, runs the detection rules and reads the new uninstall entries. What happens next is the **Uninstall** choice. You can watch the steps on the page, and leave the page while it runs.
+
+**Uninstall.** Choose what happens after the install:
+
+- **Uninstall right after the install** (the default): the sandbox uninstalls at once, runs the rules again and looks for what the uninstall left behind.
+- **Wait, I uninstall with a button**: the sandbox stays open after the install, so you can look around: the Apps list, the Start menu, the files and the shortcuts. The page shows **The app is installed in the sandbox. Look around, then uninstall.** with the **Uninstall command** in a box. It holds the command of the package. When the install added uninstall entries, a list offers their silent uninstall commands too. Change the command if you like and select **Uninstall now**. The sandbox runs it as SYSTEM, as 32-bit if that option is on, checks the rules and looks for what is left behind, then waits again, so you can edit the command and select **Uninstall again** as often as you need. **Finish** (or **Finish without uninstall** before the first attempt) ends the test: the logs are collected, and the sandbox closes if **Close the sandbox when the test is done** is on. The report is about the last attempt, and lists the earlier ones. If you close the Windows Sandbox window before you select Finish, PackVice notices after a few seconds and ends the report with a note. The sandbox waits for you for 120 minutes, counted again after every attempt, and then ends the test by itself. PackVice talks to the sandbox only through two small files in the results folder, and the command it sends is always the one in the box on the page.
+- **Do not uninstall**: install, detection and the new uninstall entries only. The report says that the uninstall was not tested, which is a note and not a warning. The sandbox stays open unless **Close the sandbox when the test is done** is on.
+
+The choice is saved as the default in Settings > Test in Sandbox.
 
 **The report** is the same list as the progress: one table with a row for each step that shows its state while the test runs, and then the exit code, what it means (including the common Windows Installer codes such as 1603, 1618, 1619 and 1638) and the seconds. Above it is the verdict and a sentence for each point that failed:
 
-- **Passed**: the install and the uninstall succeeded, the app is detected after the install and not detected after the uninstall, and the uninstall left nothing of the install behind.
+- **Passed**: the install and the uninstall succeeded (in Wait mode, the last attempt), the app is detected after the install and not detected after the uninstall, and the uninstall left nothing of the install behind.
 - **Passed with warnings**: everything above passed, but some uninstall entries that the install added are still there after the uninstall. They are listed as **Left behind after the uninstall**. A wrapper that runs another setup does this: an MSI that wraps `setup.exe /S` and removes only its own entry leaves the entry of the app.
 - **Failed**: a step failed or timed out, or the rules do not match.
 
@@ -415,7 +423,7 @@ Select **Settings** in the sidebar (Ctrl+,). The search box at the top finds a s
 | Updates | Check for updates, Check now, the release page and What's new |
 | Privacy | What PackVice sends, usage data and **What is sent**, Report a problem, and **Reset all settings** |
 | Sign in to Intune | Method, Stay signed in, Look up groups, Client ID and Tenant |
-| Test in Sandbox | Memory, networking, run as SYSTEM, 32-bit, time limit, close when done and the LogVice program |
+| Test in Sandbox | Memory, networking, run as SYSTEM, 32-bit, time limit, what happens after the install (uninstall at once, wait for a button, or not at all), close when done and the LogVice program |
 | PSADT package | The script author, and **Clear the cache** of the toolkit |
 | Winget | How old the index may get, the download folder and the index copy |
 | Library | The library folder, and **Keep builds in the library** |
