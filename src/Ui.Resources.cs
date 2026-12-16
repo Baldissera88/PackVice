@@ -1,11 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 
 namespace PackVice
 {
-    public class ResourcesPage : Page
+    public class ResourcesPage : ToolPage
     {
         readonly TextBox file = Ui.Text("");
         readonly CheckBox doVersion = Ui.Check("Replace the version information", true);
@@ -24,19 +25,24 @@ namespace PackVice
         readonly TextBox output = Ui.Text("");
         readonly Label signedWarning = new Label();
 
+        public override string Id { get { return PageIds.Resources; } }
         public override string Title { get { return "EXE version and icon"; } }
         public override string Hint { get { return "Change the version information and main icon of an EXE or DLL."; } }
 
         public ResourcesPage()
         {
-            FieldGrid g = new FieldGrid();
-            g.Heading("File");
-            g.Add("EXE or DLL", file, Ui.Row(Ui.BrowseFile(file, "Programs (*.exe;*.dll)|*.exe;*.dll", false), Ui.Button("Read", delegate { Read(); })));
-            signedWarning.AutoSize = true;
-            signedWarning.ForeColor = Color.FromArgb(180, 60, 20);
-            g.Full(signedWarning);
+            AddHeadButton(Parts.Head("Apply", Glyph.Check, delegate { Apply(); }));
 
-            g.Heading("Version information");
+            PageStack stack = new PageStack();
+            FieldGrid f = Parts.Grid();
+            f.Add("EXE or DLL", file, Ui.Row(Ui.BrowseFile(file, "Programs (*.exe;*.dll)|*.exe;*.dll", false), Ui.Button("Read", delegate { Read(); })));
+            signedWarning.AutoSize = true;
+            signedWarning.Tag = "warn";
+            signedWarning.MaximumSize = new Size(Dpi.S(900), 0);
+            f.Full(signedWarning);
+            stack.Add(new Card("File", f));
+
+            FieldGrid g = Parts.Grid();
             g.Add(null, doVersion);
             g.Add("File version", fileVersion);
             g.Add("Product version", productVersion);
@@ -47,20 +53,47 @@ namespace PackVice
             g.Add("Original file name", originalName);
             g.Add("Internal name", internalName);
             g.Add("Comments", comments);
+            stack.Add(new Card("Version information", g));
 
-            g.Heading("Icon");
-            g.Add(null, doIcon);
-            g.Add("Icon (.ico)", icon, Ui.BrowseFile(icon, "Icons (*.ico)|*.ico", false));
-            preview.Size = new Size(48, 48);
+            FieldGrid i = Parts.Grid();
+            i.Add(null, doIcon);
+            i.Add("Icon (.ico)", icon, Ui.BrowseFile(icon, "Icons (*.ico)|*.ico", false));
+            preview.Size = new Size(Dpi.S(48), Dpi.S(48));
             preview.SizeMode = PictureBoxSizeMode.Zoom;
-            g.Full(preview);
+            preview.BackColor = Color.Transparent;
+            i.Full(preview);
             icon.TextChanged += delegate { ShowIcon(); };
+            stack.Add(new Card("Icon", i));
 
-            g.Heading("Save");
-            g.Add("Save as", output, Ui.BrowseFile(output, "Programs (*.exe;*.dll)|*.exe;*.dll", true));
-            g.Full(Ui.Row(Ui.Primary("Apply", delegate { Apply(); })));
-            g.Note("Windows writes the changes. Choose the same path to change the file in place. Changing a signed file removes its signature, so sign it again afterwards.");
-            Controls.Add(g);
+            FieldGrid o = Parts.Grid();
+            o.Add("Save as", output, Ui.BrowseFile(output, "Programs (*.exe;*.dll)|*.exe;*.dll", true));
+            o.Note("Windows writes the changes. Choose the same path to change the file in place. Changing a signed file removes its signature, so sign it again afterwards.");
+            stack.Add(new Card("Save", o));
+            Body.Controls.Add(stack);
+        }
+
+        public override List<PageCommand> Commands()
+        {
+            List<PageCommand> l = new List<PageCommand>();
+            l.Add(new PageCommand("Read version information", "Read the file in the box", delegate { Read(); }));
+            l.Add(new PageCommand("Apply version and icon", "Write the changes to the file", delegate { Apply(); }));
+            l.Add(new PageCommand("Sign this file", "Open the Sign page with the output file", delegate { string o = Parts.Clean(output.Text); if (o.Length > 0) Go(PageIds.Sign, Handoff.ForPath(o)); }));
+            return l;
+        }
+
+        public override void Shot(ShotRequest r)
+        {
+            file.Text = @"C:\Packages\Example Notes\notes.exe";
+            fileVersion.Text = "4.2.1.0";
+            productVersion.Text = "4.2.1";
+            productName.Text = "Example Notes";
+            company.Text = "Example Software";
+            description.Text = "Example Notes";
+            copyright.Text = "Copyright Example Software";
+            originalName.Text = "notes.exe";
+            internalName.Text = "notes";
+            output.Text = file.Text;
+            signedWarning.Text = "This file is signed. Changing it removes the signature.";
         }
 
         public override bool CanOpen(string p) { return p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase); }
@@ -127,7 +160,7 @@ namespace PackVice
             }
             string ico = doIcon.Checked ? icon.Text.Trim().Trim('"') : null;
             if (doIcon.Checked && !File.Exists(ico)) { Error(new FileNotFoundException("Choose an .ico file.")); return; }
-            Run("Updating " + Path.GetFileName(o), delegate { ExeResources.Apply(p, o, v, ico, SafeLog); }, null);
+            Run("Updating " + Path.GetFileName(o), delegate () { ExeResources.Apply(p, o, v, ico, SafeLog); }, null);
         }
     }
 }

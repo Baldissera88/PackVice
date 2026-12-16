@@ -515,7 +515,16 @@ namespace PackVice
 
         public void ApplyTransform(string mstPath)
         {
-            MsiException.Check(MsiNative.MsiDatabaseApplyTransform(handle, mstPath, 0), "Applying " + System.IO.Path.GetFileName(mstPath));
+            ApplyTransform(mstPath, 0);
+        }
+
+        // The error conditions that Orca ignores: add an existing row, delete a missing row, add an existing table,
+        // delete a missing table, update a missing row and a changed code page.
+        public const int IgnoreTransformErrors = 0x3F;
+
+        public void ApplyTransform(string mstPath, int errorConditions)
+        {
+            MsiException.Check(MsiNative.MsiDatabaseApplyTransform(handle, mstPath, errorConditions), "Applying " + System.IO.Path.GetFileName(mstPath));
         }
 
         public SummaryInfo GetSummary()

@@ -1,36 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="*" Name="PackVice" Language="1033" Version="0.0.2" Manufacturer="Daniel L. Baldissera"
+  <Product Id="255F8BB8-0644-442D-87C2-D17B1E80B15F" Name="PackVice" Language="1033"
+           Version="3.0.0" Manufacturer="Daniel L. Baldissera"
            UpgradeCode="7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64"
              Description="PackVice - MSI, MST, EXE and Intune packaging tool" />
     <MajorUpgrade DowngradeErrorMessage="A newer version of PackVice is already installed." />
     <Media Id="1" Cabinet="packvice.cab" EmbedCab="yes" />
+    <Property Id="NETFX4RELEASE">
+      <RegistrySearch Id="NetFx4Release" Root="HKLM" Key="SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" Name="Release" Type="raw" Win64="yes" />
+    </Property>
+    <Condition Message="PackVice needs .NET Framework 4.5 or later.">Installed OR NETFX4RELEASE</Condition>
+
     <Icon Id="PackVice.ico" SourceFile="PackVice.ico" />
     <Property Id="ARPPRODUCTICON" Value="PackVice.ico" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/Baldissera88/PackVice" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/Baldissera88/PackVice/issues" />
     <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPNOREPAIR" Value="1" />
 
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="ProgramFiles64Folder">
         <Directory Id="INSTALLDIR" Name="PackVice">
           <Component Id="PackViceExe" Guid="2B7B0E6C-4A64-4C0B-8D8E-3B0C2F5D7A11" Win64="yes">
-            <File Id="PackViceExe" Source="bin/PackVice.exe" KeyPath="yes">
+            <File Id="PackViceExe" Source="PackVice.exe" KeyPath="yes" DefaultVersion="3.0.0.0">
               <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="PackVice"
                         WorkingDirectory="INSTALLDIR" Icon="PackVice.ico" Advertise="yes" />
             </File>
+          </Component>
+          <Component Id="ProjectIcon" Guid="9E4D1F7A-6C2B-4E55-B1D3-7A8C9F0E2B34" Win64="yes">
+            <File Id="ProjectIcon" Source="PackViceProject.ico" KeyPath="yes" />
+          </Component>
+          <Component Id="Registration" Guid="6D3A8F52-1B7C-4E90-A4D6-0C5E9B2F7A18" Win64="yes">
+            <RegistryValue Root="HKLM" Key="SOFTWARE\PackVice" Name="InstallDir" Value="[INSTALLDIR]" Type="string" KeyPath="yes" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\PackVice.exe" Value="[INSTALLDIR]PackVice.exe" Type="string" />
             <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\PackVice.Project" Value="PackVice project" Type="string" />
             <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\PackVice.Project\DefaultIcon" Value="[INSTALLDIR]PackViceProject.ico" Type="string" />
             <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\PackVice.Project\shell\open\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; &quot;%1&quot;" Type="string" />
             <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\.pvproj" Value="PackVice.Project" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\.pvapp" Value="PackVice.Package" Type="string" />
             <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\.msi\OpenWithProgids" Name="PackVice.Package" Value="" Type="string" />
             <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\.mst\OpenWithProgids" Name="PackVice.Package" Value="" Type="string" />
             <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\.intunewin\OpenWithProgids" Name="PackVice.Package" Value="" Type="string" />
             <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\PackVice.Package" Value="Open in PackVice" Type="string" />
             <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\PackVice.Package\shell\open\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; &quot;%1&quot;" Type="string" />
-          </Component>
-          <Component Id="ProjectIcon" Guid="9E4D1F7A-6C2B-4E55-B1D3-7A8C9F0E2B34" Win64="yes">
-            <File Id="ProjectIcon" Source="PackViceProject.ico" KeyPath="yes" />
           </Component>
         </Directory>
       </Directory>
@@ -40,6 +53,7 @@
     <Feature Id="Main" Title="PackVice" Level="1">
       <ComponentRef Id="PackViceExe" />
       <ComponentRef Id="ProjectIcon" />
+      <ComponentRef Id="Registration" />
     </Feature>
   </Product>
 </Wix>

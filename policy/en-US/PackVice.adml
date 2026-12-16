@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>PackVice</displayName>
+  <description>Policy settings for the PackVice packaging tool.</description>
+  <resources>
+    <stringTable>
+      <string id="PackVice">PackVice</string>
+      <string id="SUPPORTED_PackVice_3_0">PackVice 3.0.0 or later</string>
+      <string id="DisableUpdateCheck">Turn off the update check</string>
+      <string id="DisableUpdateCheck_Help">PackVice checks GitHub at every start and every 6 hours for a newer version and says so on Home and in the Activity strip when one is available. The user can install the new version from PackVice: it is downloaded from GitHub, checked against the SHA-256 checksums of the release and run. Nothing about the user or the files is sent.
+
+If you enable this policy, PackVice does not check for updates, does not show the update note, and users cannot turn the check on. Use this when you deploy PackVice with Intune or ConfigMgr.
+
+If you disable or do not configure this policy, users can turn the check on or off under Settings &gt; Updates. It is on by default.</string>
+      <string id="DisableUsageData">Turn off usage data</string>
+      <string id="DisableUsageData_Help">PackVice can send anonymous usage data once a day, but only when the user turns it on under Settings &gt; Privacy. It then sends the version, the Windows build, which pages and features were used and how often, and the type of a crash. It never sends paths, file names, app, tenant or group names, or names of computers, users or domains. It is never sent as SYSTEM, in Windows PE, during Windows setup or the Enrollment Status Page, or while a task sequence runs.
+
+If you enable this policy, PackVice does not count or send usage data, does not ask the user about it, and the user cannot turn it on. Settings says that your organization has turned it off.
+
+If you disable or do not configure this policy, usage data stays off until the user turns it on. There is no policy that turns it on for users.</string>
+      <string id="DisableGraphSignIn">Turn off Publish to Intune</string>
+      <string id="DisableGraphSignIn_Help">Publish to Intune signs in to Microsoft Entra ID and calls Microsoft Graph to create Win32 apps in Intune. Only what the user publishes goes to Microsoft.
+
+If you enable this policy, PackVice offers no sign-in and the Publish page is not shown in the sidebar.
+
+If you disable or do not configure this policy, users can sign in under Settings &gt; Publish to Intune and publish apps.</string>
+      <string id="GraphClientId">Client ID for the sign-in to Intune</string>
+      <string id="GraphClientId_Help">By default PackVice signs in to Microsoft Graph with the Microsoft Graph Command Line Tools app (client ID 14d82eec-204b-4c2f-b7e8-296a70dab67e). Use this policy to make PackVice sign in with an app registration of your own organization instead.
+
+The app needs the delegated permissions DeviceManagementApps.ReadWrite.All and, for the group picker, GroupMember.Read.All (optional), the redirect address http://localhost under Mobile and desktop applications, and public client flows turned on.
+
+If you enable this policy, PackVice uses this client ID, and the client ID that users can set under Settings is not used. The value must be an ID such as 00000000-0000-0000-0000-000000000000; anything else is ignored.
+
+If you disable or do not configure this policy, users can set their own client ID, and otherwise PackVice uses the Microsoft Graph Command Line Tools app.</string>
+      <string id="GraphTenant">Tenant for the sign-in to Intune</string>
+      <string id="GraphTenant_Help">The tenant that PackVice signs in to: a tenant ID or a domain name such as example.onmicrosoft.com.
+
+If you enable this policy, PackVice signs in to this tenant, and the tenant that users can set under Settings is not used.
+
+If you disable or do not configure this policy, users can set their own tenant, and otherwise PackVice signs in to the organization of the account that signs in.</string>
+      <string id="DisableWinget">Turn off Winget lookup</string>
+      <string id="DisableWinget_Help">The Winget page looks up apps in the winget catalog and downloads their installers from the vendor, checked against the hash in the manifest.
+
+If you enable this policy, the Winget page is not shown and PackVice does not call the winget catalog or the GitHub repository of the winget packages.
+
+If you disable or do not configure this policy, the Winget page is available.</string>
+      <string id="DisablePsadtDownload">Turn off the PSADT download</string>
+      <string id="DisablePsadtDownload_Help">The PSADT page can download the PowerShell App Deployment Toolkit template from GitHub when the user asks for it, and check it against a known hash.
+
+If you enable this policy, PackVice never downloads the toolkit. The page only writes the deployment script, and the user adds the toolkit files.
+
+If you disable or do not configure this policy, the user can download the toolkit.</string>
+      <string id="LibraryFolder">Library folder</string>
+      <string id="LibraryFolder_Help">The Library keeps the apps a user saved, with their versions, in a folder. Use this policy to fix the folder for everyone, for example a share that a team uses together.
+
+If you enable this policy, PackVice uses this folder, and the folder that users can choose under Settings &gt; Library is not used.
+
+If you disable or do not configure this policy, users choose the folder, and otherwise it is under %APPDATA%\PackVice\Library.</string>
+      <string id="DisableSandboxNetworking">Turn off networking in the sandbox</string>
+      <string id="DisableSandboxNetworking_Help">Test in Sandbox runs an installer in Windows Sandbox. Networking is on by default, because some installers need it.
+
+If you enable this policy, the sandbox is always started with networking turned off, and the option under Settings &gt; Test in Sandbox cannot turn it on.
+
+If you disable or do not configure this policy, users choose under Settings &gt; Test in Sandbox.</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="GraphClientId">
+        <textBox refId="GraphClientId">
+          <label>Client ID</label>
+        </textBox>
+      </presentation>
+      <presentation id="GraphTenant">
+        <textBox refId="GraphTenant">
+          <label>Tenant</label>
+        </textBox>
+      </presentation>
+      <presentation id="LibraryFolder">
+        <textBox refId="LibraryFolder">
+          <label>Folder</label>
+        </textBox>
+      </presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>

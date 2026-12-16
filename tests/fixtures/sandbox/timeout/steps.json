@@ -1,0 +1,25 @@
+﻿{
+    "version":  1,
+    "steps":  [
+        {
+            "name":  "install",
+            "command":  "msiexec /i \"ExampleNotes.msi\" /qn /norestart /l*v C:\\PackVice\\Results\\logs\\install-msi.log",
+            "exitCode":  -1,
+            "startedUtc":  "2026-12-15T10:01:02Z",
+            "endedUtc":  "2026-12-15T10:01:40Z",
+            "timedOut":  true,
+            "asSystem":  true,
+            "bit32":  true,
+            "error":  null
+        },
+        {
+            "name":  "detect-install",
+            "detected":  false,
+            "output":  "",
+            "exitCode":  1
+        }
+    ],
+    "arpNew":  [],
+    "logs":  [],
+    "error":  null
+}

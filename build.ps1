@@ -1,30 +1,78 @@
-param([switch]$Msi)
+<#
+.SYNOPSIS
+    Builds PackVice on Windows: PackVice.exe and, with -Msi, PackVice.msi.
+
+.DESCRIPTION
+    Uses the C# compiler that ships with .NET Framework 4.x, so no SDK or Visual Studio is needed.
+    The MSI needs WiX Toolset 3 (candle.exe and light.exe) on the PATH or in the default install folder.
+
+.PARAMETER Msi
+    Also build PackVice.msi with WiX Toolset 3.
+
+.EXAMPLE
+    .\build.ps1
+
+.EXAMPLE
+    .\build.ps1 -Msi
+#>
+[CmdletBinding()]
+param(
+    [switch]$Msi
+)
 
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-if (-not (Test-Path $csc)) { $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe' }
-$out = Join-Path $root 'bin'
-New-Item -ItemType Directory -Force -Path $out | Out-Null
+Set-Location -Path $PSScriptRoot
 
-$refs = 'System.dll', 'System.Core.dll', 'System.Data.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll',
-        'System.Xml.dll', 'System.IO.Compression.dll', 'System.IO.Compression.FileSystem.dll'
-$cscArgs = @('/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', '/langversion:5',
-             "/out:$out\PackVice.exe", "/win32icon:$root\PackVice.ico")
-$cscArgs += $refs | ForEach-Object { "/r:$_" }
-$cscArgs += Get-ChildItem (Join-Path $root 'src') -Filter *.cs | ForEach-Object { $_.FullName }
-& $csc $cscArgs
-if ($LASTEXITCODE -ne 0) { throw 'Compilation failed.' }
-Write-Output "Built $out\PackVice.exe"
+$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+if (-not (Test-Path -Path $csc)) {
+    $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
+}
+if (-not (Test-Path -Path $csc)) {
+    throw 'csc.exe from .NET Framework 4.x was not found.'
+}
+
+$refs = 'System.dll', 'System.Core.dll', 'System.Xml.dll', 'System.Data.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll',
+        'Accessibility.dll', 'System.Management.dll', 'System.Security.dll',
+        'System.IO.Compression.dll', 'System.IO.Compression.FileSystem.dll'
+$sources = Get-ChildItem -Path src -Filter *.cs | Sort-Object Name | ForEach-Object { $_.FullName }
+
+$cscArgs = @(
+    '/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', '/langversion:5', '/warn:4', '/warnaserror+',
+    '/win32icon:PackVice.ico', '/resource:PackVice.ico,PackVice.ico', '/resource:CHANGELOG.md,CHANGELOG.md',
+    '/out:PackVice.exe'
+)
+$cscArgs += $refs | ForEach-Object { "/reference:$_" }
+$cscArgs += $sources
+
+& $csc @cscArgs
+if ($LASTEXITCODE -ne 0) {
+    throw "csc.exe failed with exit code $LASTEXITCODE."
+}
+Write-Output 'Built PackVice.exe'
 
 if ($Msi) {
-    $candle = Get-Command candle.exe -ErrorAction SilentlyContinue
-    $light = Get-Command light.exe -ErrorAction SilentlyContinue
-    if (-not $candle -or -not $light) { throw 'WiX Toolset 3 (candle.exe and light.exe) was not found on PATH.' }
-    & $candle.Source -nologo -arch x64 -out "$out\PackVice.wixobj" "$root\PackVice.wxs"
-    if ($LASTEXITCODE -ne 0) { throw 'candle failed.' }
-    & $light.Source -nologo -b $root -out "$out\PackVice.msi" "$out\PackVice.wixobj"
-    if ($LASTEXITCODE -ne 0) { throw 'light failed.' }
-    Remove-Item "$out\PackVice.wixobj", "$out\PackVice.wixpdb" -ErrorAction SilentlyContinue
-    Write-Output "Built $out\PackVice.msi"
+    $wixBin = $null
+    $candle = Get-Command -Name candle.exe -ErrorAction SilentlyContinue
+    if ($candle) {
+        $wixBin = Split-Path -Path $candle.Source
+    }
+    else {
+        $found = Get-ChildItem -Path "${env:ProgramFiles(x86)}\WiX Toolset v3*\bin\candle.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($found) {
+            $wixBin = $found.DirectoryName
+        }
+    }
+    if (-not $wixBin) {
+        throw 'WiX Toolset 3 was not found. Install it, or build without -Msi.'
+    }
+    & (Join-Path $wixBin 'candle.exe') -nologo -arch x64 -out PackVice.wixobj PackVice.wxs
+    if ($LASTEXITCODE -ne 0) {
+        throw "candle.exe failed with exit code $LASTEXITCODE."
+    }
+    & (Join-Path $wixBin 'light.exe') -nologo -b $PSScriptRoot -out PackVice.msi PackVice.wixobj
+    if ($LASTEXITCODE -ne 0) {
+        throw "light.exe failed with exit code $LASTEXITCODE."
+    }
+    Remove-Item -Path PackVice.wixobj, PackVice.wixpdb -ErrorAction SilentlyContinue
+    Write-Output 'Built PackVice.msi'
 }

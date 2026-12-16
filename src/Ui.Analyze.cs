@@ -1,47 +1,78 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Windows.Forms;
 
 namespace PackVice
 {
-    public class AnalyzePage : Page
+    public class AnalyzePage : ToolPage
     {
         readonly TextBox path = Ui.Text("");
-        readonly TextBox report = Ui.Report();
-        Button toEditor, toWrap, toIntune, toResources;
+        readonly CodePanel report = new CodePanel();
+        FlatButton toEditor, toWrap, toIntune, toResources, compare, check, sandbox, psadt, library, copy;
+        FlatButton analyzeButton;
         InstallerGuess lastGuess;
+        string analyzed;
 
+        public override string Id { get { return PageIds.Analyze; } }
         public override string Title { get { return "Analyze"; } }
         public override string Hint { get { return "Find the installer type, silent switches, MSI codes and detection details for an EXE or MSI."; } }
 
         public AnalyzePage()
         {
-            FieldGrid g = new FieldGrid();
-            g.Add("File", path, Ui.Row(Ui.BrowseFile(path, "Installers and programs|*.exe;*.msi;*.dll|All files|*.*", false), Ui.Primary("Analyze", delegate { Analyze(); })));
-            toEditor = Ui.Button("Open in MSI editor", delegate { Host.Show(Host.Editor); Host.Editor.Open(path.Text); });
-            toWrap = Ui.Button("Wrap EXE in MSI", delegate { WrapInMsi(); });
-            toIntune = Ui.Button("Package for Intune", delegate { Host.Show(Host.Intune); Host.Intune.PrefillSetup(path.Text); });
-            toResources = Ui.Button("Edit version and icon", delegate { Host.Show(Host.Resources); Host.Resources.Open(path.Text); });
-            Button copy = Ui.Button("Copy report", delegate { if (report.TextLength > 0) Clipboard.SetText(report.Text); });
-            g.Full(Ui.Row(toEditor, toWrap, toIntune, toResources, copy));
+            analyzeButton = Parts.Head("Analyze", Glyph.Search, delegate { Analyze(); });
+            AddHeadButton(analyzeButton);
+
+            FieldGrid g = Parts.Grid();
+            g.Add("File", path, Ui.BrowseFile(path, "Installers and programs|*.exe;*.msi;*.dll|All files|*.*", false));
+
+            toEditor = Parts.Side("Open in MSI editor", Glyph.Rows, delegate { Go(PageIds.MsiEditor, Handoff.ForPath(path.Text)); });
+            compare = Parts.Side("Compare with...", Glyph.Merge, delegate { CompareWith(); });
+            check = Parts.Side("Check this MSI", Glyph.Check, delegate { Go(PageIds.MsiCompare, Handoff.ForPaths(HandoffActions.Check, new string[] { Full() })); });
+            toWrap = Parts.Side("Wrap EXE in MSI", Glyph.Build, delegate { WrapInMsi(); });
+            toIntune = Parts.Side("Package for Intune", Glyph.Package, delegate { PackageForIntune(); });
+            toResources = Parts.Side("Edit version and icon", Glyph.Image, delegate { Go(PageIds.Resources, Handoff.ForPath(path.Text)); });
+            sandbox = Parts.Side("Test in Sandbox", Glyph.Sandbox, delegate { Hand(PageIds.Sandbox, HandoffActions.Test); });
+            psadt = Parts.Side("PSADT package", Glyph.Toolkit, delegate { Hand(PageIds.Psadt, HandoffActions.Prefill); });
+            library = Parts.Side("Save to library", Glyph.Library, delegate { Hand(PageIds.Library, HandoffActions.SaveToLibrary); });
+            copy = Parts.Side("Copy report", Glyph.Copy, delegate { CopyReport(); });
+            Control buttons = Parts.Wrap(toEditor, compare, check, toWrap, toIntune, toResources, sandbox, psadt, library, copy);
             SetActions(null);
 
+            Card top = Parts.CardOf(null, g, buttons);
+            top.Dock = DockStyle.Top;
+            report.Dock = DockStyle.Fill;
             Panel reportHost = new Panel();
             reportHost.Dock = DockStyle.Fill;
-            reportHost.Padding = new Padding(0, 6, 0, 0);
+            reportHost.Padding = new Padding(0, Dpi.S(12), 0, 0);
             reportHost.Controls.Add(report);
-            Controls.Add(reportHost);
-            Controls.Add(g);
-            AutoScroll = false;
+            Body.AutoScroll = false;
+            Body.Controls.Add(reportHost);
+            Body.Controls.Add(top);
             path.KeyDown += delegate (object s, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Analyze(); } };
+        }
+
+        string Full()
+        {
+            string p = Parts.Clean(path.Text);
+            try { return Path.GetFullPath(p); }
+            catch (Exception) { return p; }
         }
 
         void SetActions(string ext)
         {
+            bool any = ext != null;
             toEditor.Enabled = ext == ".msi";
+            compare.Enabled = ext == ".msi";
+            check.Enabled = ext == ".msi";
             toWrap.Enabled = ext == ".exe";
             toIntune.Enabled = ext == ".exe" || ext == ".msi";
             toResources.Enabled = ext == ".exe" || ext == ".dll";
+            sandbox.Enabled = any && ext != ".dll";
+            psadt.Enabled = any && ext != ".dll";
+            library.Enabled = any && ext != ".dll";
+            copy.Enabled = report.Text.Length > 0;
+            foreach (FlatButton b in new FlatButton[] { toEditor, compare, check, toWrap, toIntune, toResources, sandbox, psadt, library, copy }) b.Invalidate();
         }
 
         public override bool CanOpen(string p) { return File.Exists(p); }
@@ -52,13 +83,49 @@ namespace PackVice
             Analyze();
         }
 
+        public override List<PageCommand> Commands()
+        {
+            List<PageCommand> l = new List<PageCommand>();
+            l.Add(new PageCommand("Analyze the file", "Read the file in the box", delegate { Analyze(); }));
+            bool ready = analyzed != null;
+            string ext = ready ? Path.GetExtension(analyzed).ToLowerInvariant() : null;
+            PageCommand c;
+            c = new PageCommand("Compare with another MSI", "Compare this MSI with a second one", delegate { CompareWith(); });
+            c.Enabled = ext == ".msi";
+            l.Add(c);
+            c = new PageCommand("Check this MSI", "Run the deployment checks on this MSI", delegate { Go(PageIds.MsiCompare, Handoff.ForPaths(HandoffActions.Check, new string[] { analyzed })); });
+            c.Enabled = ext == ".msi";
+            l.Add(c);
+            c = new PageCommand("Test in Sandbox", "Install the analyzed file in Windows Sandbox", delegate { Hand(PageIds.Sandbox, HandoffActions.Test); });
+            c.Enabled = ready;
+            l.Add(c);
+            c = new PageCommand("PSADT package", "Make a PSADT package from the analyzed file", delegate { Hand(PageIds.Psadt, HandoffActions.Prefill); });
+            c.Enabled = ready;
+            l.Add(c);
+            c = new PageCommand("Save to library", "Keep the analyzed file as an app in the library", delegate { Hand(PageIds.Library, HandoffActions.SaveToLibrary); });
+            c.Enabled = ready;
+            l.Add(c);
+            c = new PageCommand("Package for Intune", "Open the Intune package page with this file", delegate { PackageForIntune(); });
+            c.Enabled = ext == ".exe" || ext == ".msi";
+            l.Add(c);
+            c = new PageCommand("Copy report", "Copy the report text", delegate { CopyReport(); });
+            c.Enabled = report.Text.Length > 0;
+            l.Add(c);
+            return l;
+        }
+
+        void CopyReport()
+        {
+            if (report.Text.Length > 0) Menus.Copy(report.Text);
+        }
+
         void Analyze()
         {
-            string p = path.Text.Trim().Trim('"');
+            string p = Parts.Clean(path.Text);
             if (!File.Exists(p)) { Error(new FileNotFoundException("Choose a file to analyze.")); return; }
             string text = null;
             InstallerGuess guess = null;
-            Run("Analyzing " + Path.GetFileName(p), delegate
+            Run("Analyzing " + Path.GetFileName(p), delegate ()
             {
                 text = Analyzer.Describe(p);
                 if (p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
@@ -70,14 +137,67 @@ namespace PackVice
             {
                 report.Text = text;
                 lastGuess = guess;
+                analyzed = Path.GetFullPath(p);
                 SetActions(Path.GetExtension(p).ToLowerInvariant());
+                Usage.Count(UsageCounters.AnalyzeFile);
                 Log("Analyzed " + Path.GetFileName(p));
             });
         }
 
+        // Made-up result for screenshots.
+        public override void Shot(ShotRequest r)
+        {
+            path.Text = @"C:\Packages\Example Notes\ExampleNotes-Setup.exe";
+            report.Text = "ExampleNotes-Setup.exe\r\n----------------------\r\nSize:            48.2 MB\r\nSHA256:          9F2C41A0E3B7D5C8A1F60B2D4E7C93A5B8D1F0E2C4A6B8D0F1E3C5A7B9D2F4E6\r\n\r\n" +
+                "Product name:    Example Notes\r\nCompany:         Example Software\r\nProduct version: 4.2.1\r\n\r\nArchitecture:    x64\r\nSigned:          Yes\r\n\r\n" +
+                "Installer type:  Inno Setup  (high confidence)\r\n\r\nSilent install:\r\n  ExampleNotes-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-\r\n\r\n" +
+                "Silent uninstall:\r\n  \"C:\\Program Files\\<App>\\unins000.exe\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART\r\n";
+            analyzed = path.Text;
+            SetActions(".exe");
+        }
+
+        // The package for the next page: what the guess gives, or the bare file.
+        AppPackage MakePackage()
+        {
+            string p = analyzed ?? Full();
+            AppPackage pkg = null;
+            Func<string, AppPackage> guess = Services.GuessPackage;
+            if (guess != null)
+            {
+                try { pkg = guess(p); }
+                catch (Exception ex) { Log("Could not read " + Path.GetFileName(p) + " for the package: " + ex.Message); }
+            }
+            if (pkg == null)
+            {
+                pkg = new AppPackage();
+                pkg.SourceFolder = Path.GetDirectoryName(p);
+                pkg.SetupFile = Path.GetFileName(p);
+            }
+            return pkg;
+        }
+
+        void Hand(string pageId, string action)
+        {
+            if (analyzed == null) return;
+            if (!Go(pageId, Handoff.ForPackage(action, MakePackage()))) Log("That page is not available in this build.");
+        }
+
+        void CompareWith()
+        {
+            if (analyzed == null) return;
+            using (OpenFileDialog d = new OpenFileDialog())
+            {
+                d.Title = "Choose the MSI to compare " + Path.GetFileName(analyzed) + " with";
+                d.Filter = "Windows Installer (*.msi)|*.msi";
+                d.InitialDirectory = Path.GetDirectoryName(analyzed);
+                if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
+                Go(PageIds.MsiCompare, Handoff.ForPaths(HandoffActions.Compare, new string[] { analyzed, d.FileName }));
+            }
+        }
+
         void WrapInMsi()
         {
-            string p = path.Text.Trim();
+            string p = Full();
             if (!File.Exists(p)) return;
             string install = null;
             if (lastGuess != null && lastGuess.SilentInstall != null && !lastGuess.SilentInstall.StartsWith("Try"))
@@ -88,8 +208,18 @@ namespace PackVice
                 string exe = Path.GetFileName(p);
                 if (first.StartsWith(exe)) install = first.Substring(exe.Length).Trim();
             }
-            Host.Show(Host.Builder);
-            Host.Builder.PrefillWrap(p, install);
+            AppPackage pkg = new AppPackage();
+            pkg.SourceFolder = Path.GetDirectoryName(p);
+            pkg.SetupFile = Path.GetFileName(p);
+            pkg.InstallCommand = install;
+            Go(PageIds.BuildMsi, Handoff.ForPackage(HandoffActions.Prefill, pkg));
+        }
+
+        void PackageForIntune()
+        {
+            string p = Full();
+            if (!File.Exists(p)) return;
+            Go(PageIds.IntunePackage, Handoff.ForPackage(HandoffActions.Prefill, MakePackage()));
         }
     }
 }

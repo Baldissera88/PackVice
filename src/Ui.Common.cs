@@ -2,82 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace PackVice
 {
-    public static class Theme
-    {
-        public static readonly Color Navy = Color.FromArgb(18, 24, 48);
-        public static readonly Color NavyLight = Color.FromArgb(32, 42, 78);
-        public static readonly Color Cyan = Color.FromArgb(34, 211, 238);
-        public static readonly Color Pink = Color.FromArgb(244, 114, 182);
-        public static readonly Color NavText = Color.FromArgb(200, 210, 235);
-        public static readonly Font UiFont = new Font("Segoe UI", 9f);
-        public static readonly Font Heading = new Font("Segoe UI Semibold", 11f);
-        public static readonly Font Mono = new Font("Consolas", 9.5f);
-    }
-
-    // Base for each tool page.
-    public abstract class Page : UserControl
-    {
-        public MainForm Host;
-        public abstract string Title { get; }
-        public abstract string Hint { get; }
-        public virtual bool CanOpen(string path) { return false; }
-        public virtual void Open(string path) { }
-
-        protected Page()
-        {
-            Font = Theme.UiFont;
-            Dock = DockStyle.Fill;
-            Padding = new Padding(16, 12, 16, 8);
-            AutoScroll = true;
-        }
-
-        protected void Log(string text) { if (Host != null) Host.Log(text); }
-
-        protected void Error(Exception ex)
-        {
-            Log("Error: " + ex.Message);
-            MessageBox.Show(FindForm(), ex.Message, AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
-
-        // Runs work off the UI thread, with the page disabled meanwhile.
-        protected async void Run(string busy, Action work, Action done)
-        {
-            Enabled = false;
-            if (Host != null) Host.SetBusy(busy);
-            try
-            {
-                await Task.Run(work);
-                if (done != null) done();
-            }
-            catch (Exception ex) { Error(ex); }
-            finally
-            {
-                Enabled = true;
-                if (Host != null) Host.SetBusy(null);
-            }
-        }
-
-        // Logs from a worker thread.
-        protected Action<string> SafeLog
-        {
-            get
-            {
-                return delegate (string s)
-                {
-                    if (Host == null) return;
-                    if (Host.InvokeRequired) Host.BeginInvoke(new Action<string>(Host.Log), s);
-                    else Host.Log(s);
-                };
-            }
-        }
-    }
-
-    // A label | field | button grid that grows downwards.
+    // A label | field | button grid that grows downwards. UiStyle gives its labels and fields the colours of the theme.
     public class FieldGrid : TableLayoutPanel
     {
         public FieldGrid()
@@ -126,7 +55,7 @@ namespace PackVice
             RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Label l = new Label();
             l.Text = text;
-            l.Font = Theme.Heading;
+            l.Font = Fonts.UiSemibold;
             l.AutoSize = true;
             l.Margin = new Padding(0, row == 0 ? 0 : 14, 0, 4);
             Controls.Add(l, 0, row);
@@ -139,9 +68,9 @@ namespace PackVice
             RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Label l = new Label();
             l.Text = text;
-            l.ForeColor = SystemColors.GrayText;
+            l.Tag = "muted";
             l.AutoSize = true;
-            l.MaximumSize = new Size(900, 0);
+            l.MaximumSize = new Size(Dpi.S(900), 0);
             l.Margin = new Padding(0, 2, 0, 6);
             Controls.Add(l, 0, row);
             SetColumnSpan(l, 3);
@@ -158,6 +87,7 @@ namespace PackVice
         }
     }
 
+    // Small builders for the standard controls the pages use. UiStyle themes them.
     public static class Ui
     {
         public static TextBox Text(string value)
@@ -179,13 +109,11 @@ namespace PackVice
             return b;
         }
 
+        // The main action of a page. UiStyle gives a button with this tag the accent colour.
         public static Button Primary(string text, EventHandler click)
         {
             Button b = Button(text, click);
-            b.FlatStyle = FlatStyle.Flat;
-            b.BackColor = Theme.Navy;
-            b.ForeColor = Color.White;
-            b.FlatAppearance.BorderColor = Theme.Cyan;
+            b.Tag = "primary";
             b.Padding = new Padding(12, 3, 12, 3);
             return b;
         }
@@ -230,8 +158,7 @@ namespace PackVice
             t.ReadOnly = true;
             t.ScrollBars = ScrollBars.Both;
             t.WordWrap = false;
-            t.Font = Theme.Mono;
-            t.BackColor = SystemColors.Window;
+            t.Font = Fonts.Mono;
             t.Dock = DockStyle.Fill;
             return t;
         }
@@ -268,6 +195,45 @@ namespace PackVice
             });
         }
 
+        // A message in a window with the colours of the theme and one OK button.
+        public static void Notify(IWin32Window owner, string text, string title)
+        {
+            using (Form f = new Form())
+            {
+                Theme t = UiStyle.Current ?? Theme.Chosen();
+                f.Text = title;
+                f.Font = Fonts.Ui;
+                f.FormBorderStyle = FormBorderStyle.FixedDialog;
+                f.MinimizeBox = false;
+                f.MaximizeBox = false;
+                f.ShowInTaskbar = false;
+                f.StartPosition = FormStartPosition.CenterParent;
+                f.Padding = new Padding(Dpi.S(16));
+                f.BackColor = t.Bg;
+                f.ForeColor = t.Text;
+                FieldGrid g = new FieldGrid();
+                g.MinimumSize = new Size(Dpi.S(380), 0);
+                Label l = new Label();
+                l.Text = text;
+                l.AutoSize = true;
+                l.MaximumSize = new Size(Dpi.S(480), 0);
+                l.Margin = new Padding(0, 0, 0, 12);
+                g.Full(l);
+                Button ok = Primary("OK", null);
+                ok.DialogResult = DialogResult.OK;
+                g.Full(Row(ok));
+                f.AcceptButton = ok;
+                f.CancelButton = ok;
+                f.Controls.Add(g);
+                UiStyle.Apply(f, t);
+                Size want = g.GetPreferredSize(new Size(Dpi.S(380), 0));
+                g.Dock = DockStyle.Fill;
+                f.ClientSize = new Size(Math.Max(Dpi.S(380), want.Width) + Dpi.S(32), want.Height + Dpi.S(32));
+                f.HandleCreated += delegate { NativeMethods.StyleWindow(f.Handle, t); };
+                f.ShowDialog(owner);
+            }
+        }
+
         public static string NewGuid() { return "{" + Guid.NewGuid().ToString().ToUpperInvariant() + "}"; }
 
         // Simple form with one text box per field. Returns null when cancelled.
@@ -276,7 +242,7 @@ namespace PackVice
             using (Form f = new Form())
             {
                 f.Text = title;
-                f.Font = Theme.UiFont;
+                f.Font = Fonts.Ui;
                 f.FormBorderStyle = FormBorderStyle.FixedDialog;
                 f.MinimizeBox = false;
                 f.MaximizeBox = false;
@@ -286,19 +252,19 @@ namespace PackVice
                 f.AutoSize = true;
                 f.AutoSizeMode = AutoSizeMode.GrowAndShrink;
                 FieldGrid g = new FieldGrid();
-                g.MinimumSize = new Size(480, 0);
+                g.MinimumSize = new Size(Dpi.S(480), 0);
                 TextBox[] boxes = new TextBox[labels.Length];
                 for (int i = 0; i < labels.Length; i++)
                 {
                     boxes[i] = Text(values != null && i < values.Length ? values[i] : "");
-                    boxes[i].Width = 360;
+                    boxes[i].Width = Dpi.S(360);
                     Label h = null;
                     if (hints != null && i < hints.Length && hints[i] != null)
                     {
                         h = new Label();
                         h.Text = hints[i];
                         h.AutoSize = true;
-                        h.ForeColor = SystemColors.GrayText;
+                        h.Tag = "muted";
                         h.Anchor = AnchorStyles.Left;
                     }
                     g.Add(labels[i], boxes[i], h);
@@ -312,6 +278,11 @@ namespace PackVice
                 f.AcceptButton = ok;
                 f.CancelButton = cancel;
                 f.Controls.Add(g);
+                Theme t = UiStyle.Current ?? Theme.Chosen();
+                f.BackColor = t.Bg;
+                f.ForeColor = t.Text;
+                UiStyle.Apply(f, t);
+                f.HandleCreated += delegate { NativeMethods.StyleWindow(f.Handle, t); };
                 if (f.ShowDialog(owner) != DialogResult.OK) return null;
                 string[] result = new string[labels.Length];
                 for (int i = 0; i < labels.Length; i++) result[i] = boxes[i].Text;

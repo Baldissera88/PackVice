@@ -1,5 +1,7 @@
 # Build output
-bin/
+PackVice.exe
+PackVice.msi
+SHA256SUMS.txt
 *.wixobj
 *.wixpdb
 *.pdb

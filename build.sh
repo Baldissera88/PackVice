@@ -1,14 +1,16 @@
 #!/bin/sh
-# Builds PackVice.exe with Mono, and PackVice.msi with wixl (msitools) when "msi" is given.
+# Builds PackVice.exe with Mono. "./build.sh msi" also builds PackVice.msi with wixl (msitools).
 set -e
 cd "$(dirname "$0")"
-mkdir -p bin
-mcs -langversion:5 -sdk:4.5 -target:winexe -platform:anycpu -optimize+ -out:bin/PackVice.exe \
-    -win32icon:PackVice.ico \
-    -r:System.dll -r:System.Core.dll -r:System.Data.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll \
-    -r:System.Xml.dll -r:System.IO.Compression.dll -r:System.IO.Compression.FileSystem.dll src/*.cs
-echo "Built bin/PackVice.exe"
+API=/usr/lib/mono/4.5-api
+mcs -langversion:5 -target:winexe -platform:anycpu -optimize+ -warn:4 -warnaserror+ -noconfig -nostdlib \
+  -r:$API/mscorlib.dll -r:$API/System.dll -r:$API/System.Core.dll -r:$API/System.Xml.dll -r:$API/System.Data.dll -r:$API/System.Drawing.dll \
+  -r:$API/System.Windows.Forms.dll -r:$API/Accessibility.dll -r:$API/System.Management.dll -r:$API/System.Security.dll \
+  -r:$API/System.IO.Compression.dll -r:$API/System.IO.Compression.FileSystem.dll \
+  -win32icon:PackVice.ico -resource:PackVice.ico,PackVice.ico -resource:CHANGELOG.md,CHANGELOG.md \
+  -out:PackVice.exe src/*.cs
 if [ "$1" = "msi" ]; then
-    wixl -a x64 -o bin/PackVice.msi PackVice.wxs
-    echo "Built bin/PackVice.msi"
+    wixl -a x64 -o PackVice.msi PackVice.wxs
+    echo "Built PackVice.msi"
 fi
+echo EXE_OK
