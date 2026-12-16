@@ -6,13 +6,34 @@ All versions of PackVice, newest first.
 
 | Version | Highlights | Upgrade |
 |---|---|---|
-| **3.0.3** (latest) | A winget download that differs from the manifest can be checked and kept, an MSI is no longer wrapped in an MSI, a clearer busy strip and a clearer Activity panel | Run the 3.0.3 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build |
+| **3.0.4** (latest) | Every page shows what it is doing and how it ended: a busy button, the strip, and a result line with a button to go on | Run the 3.0.4 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build |
+| 3.0.3 | A winget download that differs from the manifest can be checked and kept, an MSI is no longer wrapped in an MSI, a clearer busy strip and a clearer Activity panel | |
 | 3.0.2 | Easier to read in the dark themes, a shorter Test in Sandbox page, and the sandbox now finds what an uninstall leaves behind and helps you fix the uninstall command | |
 | 3.0.1 | Wrap EXE in MSI no longer repeats the setup file in the install command, and Test in Sandbox reports a step that stops without a result at once | |
 | 3.0.0 | Publish to Intune, Test in Sandbox, Installed apps, Winget lookup, Compare and check for MSI files, PSADT packages and an app library, in the new Vice layout with a sidebar, six themes and a command palette | |
 | 0.0.2 | First public preview: Analyze, MSI editor with MST transforms, Build MSI, Script to EXE / MSI, EXE version and icon, Intune package, Sign | |
 
 ![PackVice Home in the Vice theme](docs/images/home.png)
+
+## PackVice 3.0.4
+
+16 December 2026.
+
+| | |
+|---|---|
+| Product code | `{D248C036-7194-49F3-95D5-D0985CAD7561}` |
+| Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (unchanged) |
+| Files | `PackVice.msi`, `PackVice.exe`, `SHA256SUMS.txt` |
+
+### Changed in 3.0.4
+
+- Every page that works in the background shows the **busy strip**: Build MSI, Intune package, Publish to Intune, Sign, Script to EXE, EXE version and icon, Analyze, PSADT package, Winget, Library, Installed apps, Compare and check, MSI editor and Test in Sandbox. It says in plain words what goes on, with the percent where PackVice knows it, and the strip does not flash for a job that is over in a moment.
+- The **button that started the job** shows a spinner and its own word while it works (**Building...**, **Downloading...**, **Signing...**, **Publishing...**, **Reading PC-01...**). The other buttons and boxes of the page are off meanwhile, but the page stays readable: text boxes become read-only, and lists and tables can still be read and scrolled.
+- A job that ends gives a **result line** under the page head, the same on every page: green with a button to go on (**Open folder**, **Test in Sandbox**, **Publish to Intune**, **Open in Intune**...), amber for a note, or red with the error in plain words and what to do about it (a file in use, no access, a share that cannot be reached, a server that does not answer). **Close** removes it. It replaces the pop-up windows that said "The MSI is ready" and similar.
+- **Publish to Intune** says what it waits for, with the time: "Waiting for Intune to prepare the upload - 40 s" and "Intune is processing the file - 1 min 5 s. This can take a few minutes for large apps." The words are in the step list, under the title and in the busy strip, and Cancel is in the strip too.
+- **Find the uninstall command** in Build MSI and **Test in Sandbox** show the strip, with Cancel, for as long as Windows Sandbox works, and a result line when it ends.
+- Slow work moved off the window thread, so the window does not stop while PackVice reads a share, a big file or another PC: the file sizes and the setup file in Build MSI, adding a folder to Build MSI, the setup file in Intune package, PSADT package, Publish to Intune and Build MSI, the version and PE information in EXE version and icon, opening, saving, applying and exporting in the MSI editor, the .intunewin and the logo in Publish to Intune, the files of a compare, the folder of a library version, the CSV and report exports, and the certificate stores in Sign.
+- A second job started on a page while one runs waits for it, and the same job pressed twice runs once.
 
 ## PackVice 3.0.3
 
@@ -174,13 +195,14 @@ PackVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs o
 
 | Package | How to upgrade from an earlier version |
 |---|---|
-| PackVice.msi | Run the 3.0.3 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build in place, with no uninstall needed |
+| PackVice.msi | Run the 3.0.4 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build in place, with no uninstall needed |
 | PackVice.exe (portable) | Use the new PackVice.exe. Your settings stay |
 
 | MSI setting | Value |
 |---|---|
 | Install command | `msiexec /i PackVice.msi /qn` |
-| Uninstall command | `msiexec /x {3DC836D1-1BC8-459B-AA56-F9C2CA581F88} /qn` |
+| Uninstall command | `msiexec /x {D248C036-7194-49F3-95D5-D0985CAD7561} /qn` |
+| Product code (3.0.4) | `{D248C036-7194-49F3-95D5-D0985CAD7561}` |
 | Product code (3.0.3) | `{3DC836D1-1BC8-459B-AA56-F9C2CA581F88}` |
 | Product code (3.0.2) | `{ED793713-952F-4FCF-AC33-2632D16FB7EF}` |
 | Product code (3.0.1) | `{2C82D528-74D3-4860-B806-B93E777E9A3A}` |
@@ -188,4 +210,4 @@ PackVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs o
 | Product code (0.0.2) | `{BD186A9A-6FF3-45B9-8012-CDE80918EB50}` |
 | Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (the same for every version) |
 
-In Intune or Configuration Manager, add 3.0.3 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.
+In Intune or Configuration Manager, add 3.0.4 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.

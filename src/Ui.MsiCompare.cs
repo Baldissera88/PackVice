@@ -337,10 +337,6 @@ namespace PackVice
             string ta = Parts.Clean(mstA.Text), tb = Parts.Clean(mstB.Text);
             if (a.Length == 0 && b.Length > 0) { a = b; ta = tb; b = ""; tb = ""; }
             if (a.Length == 0) { Error(new ArgumentException("Choose an MSI.")); return; }
-            if (!File.Exists(a)) { Error(new FileNotFoundException("MSI A was not found.")); return; }
-            if (b.Length > 0 && !File.Exists(b)) { Error(new FileNotFoundException("MSI B was not found.")); return; }
-            if (ta.Length > 0 && !File.Exists(ta)) { Error(new FileNotFoundException("The transform for A was not found.")); return; }
-            if (tb.Length > 0 && !File.Exists(tb)) { Error(new FileNotFoundException("The transform for B was not found.")); return; }
             MsiCompareOptions o = new MsiCompareOptions();
             o.HideSystemTables = hideSystem.Checked;
             o.IgnorePackageCode = ignorePackage.Checked;
@@ -349,6 +345,11 @@ namespace PackVice
             bool both = b.Length > 0;
             Run(both ? "Comparing " + Path.GetFileName(a) + " with " + Path.GetFileName(b) : "Checking " + Path.GetFileName(a), delegate ()
             {
+                // The files can be on a share: they are looked for here, off the window thread.
+                if (!File.Exists(a)) throw new FileNotFoundException("MSI A was not found: " + a + ". Check the path and that the drive or share is connected.");
+                if (b.Length > 0 && !File.Exists(b)) throw new FileNotFoundException("MSI B was not found: " + b + ". Check the path and that the drive or share is connected.");
+                if (ta.Length > 0 && !File.Exists(ta)) throw new FileNotFoundException("The transform for A was not found: " + ta + ".");
+                if (tb.Length > 0 && !File.Exists(tb)) throw new FileNotFoundException("The transform for B was not found: " + tb + ".");
                 using (IMsiSource sa = OpenSource(a, ta))
                 {
                     fa = MsiChecks.Run(sa);
@@ -369,6 +370,11 @@ namespace PackVice
                 tabs.Selected = both ? (tabs.Selected == 2 ? 2 : 0) : 2;
                 Usage.Count(both ? UsageCounters.MsiCompare : UsageCounters.MsiCheck);
                 Log(both ? "Compared " + Path.GetFileName(a) + " with " + Path.GetFileName(b) + ". " + d.SummaryLine() : "Checked " + Path.GetFileName(a) + ": " + CountText(fa));
+                int errors = MsiChecks.Count(fa, FindingSeverity.Error) + (fb != null ? MsiChecks.Count(fb, FindingSeverity.Error) : 0);
+                string line = both ? "Compared " + Path.GetFileName(a) + " with " + Path.GetFileName(b) + ". " + d.SummaryLine() : "Checked " + Path.GetFileName(a) + ". " + CountText(fa);
+                ResultAction exp = new ResultAction("Export HTML", Glyph.Save, delegate { Export(true); });
+                if (errors > 0) ShowResult(ResultKind.Failed, line, "The checks found errors. Open the Checks tab for what to fix.", exp);
+                else ShowDone(line, "", exp);
             });
         }
 
@@ -611,6 +617,7 @@ namespace PackVice
         void Export(bool html)
         {
             if (diff == null && foundA == null) return;
+            string target;
             using (SaveFileDialog d = new SaveFileDialog())
             {
                 d.Filter = html ? "HTML report (*.html)|*.html" : "CSV file (*.csv)|*.csv";
@@ -618,16 +625,21 @@ namespace PackVice
                 d.FileName = baseName + (diff != null ? "-compare" : "-checks") + (html ? ".html" : ".csv");
                 if (pathA != null) { try { d.InitialDirectory = Path.GetDirectoryName(pathA); } catch (Exception) { } }
                 if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
-                try
-                {
-                    List<MsiFinding> f = Current();
-                    string text = html ? MsiReport.Html(diff, f, titleA, diff != null ? titleB : null) : MsiReport.Csv(diff, f);
-                    SafeIo.WriteAtomic(d.FileName, text, new UTF8Encoding(html ? false : true));
-                    Usage.Count(UsageCounters.MsiReportExport);
-                    Log("Saved " + d.FileName);
-                }
-                catch (Exception ex) { Error(ex); }
+                target = d.FileName;
             }
+            List<MsiFinding> f = Current();
+            MsiDiff dd = diff;
+            string ta = titleA, tb = titleB;
+            Run("Saving the report", delegate ()
+            {
+                string text = html ? MsiReport.Html(dd, f, ta, dd != null ? tb : null) : MsiReport.Csv(dd, f);
+                SafeIo.WriteAtomic(target, text, new UTF8Encoding(html ? false : true));
+            }, delegate
+            {
+                Usage.Count(UsageCounters.MsiReportExport);
+                Log("Saved " + target);
+                ShowDone("Saved " + Path.GetFileName(target) + ".", "", html ? new ResultAction("Open", Glyph.Open, delegate { ResultActions.Launch(target); }) : null, OpenFolderAction(target, "Show the file"));
+            });
         }
 
         protected override void OnThemeChanged(Theme t)
@@ -670,6 +682,7 @@ namespace PackVice
                 if (r != null && r.Select == "file")
                     foreach (ListViewItem li in tableList.Items) if (((TableDiff)li.Tag).Name == "Property") li.Selected = true;
             }
+            if (r != null && r.Select == "busy") ShotBusy(HeadButton("Compare"), "Comparing Example Notes 4.2.0.msi with Example Notes 4.2.1.msi", -1);
         }
 
         sealed class SampleSource : IMsiSource

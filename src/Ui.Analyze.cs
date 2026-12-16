@@ -141,6 +141,7 @@ namespace PackVice
                 SetActions(Path.GetExtension(p).ToLowerInvariant());
                 Usage.Count(UsageCounters.AnalyzeFile);
                 Log("Analyzed " + Path.GetFileName(p));
+                ShowDone("Analyzed " + Path.GetFileName(p) + ".", "The report is below. Use the buttons at the top to carry on with this file.");
             });
         }
 
@@ -154,6 +155,8 @@ namespace PackVice
                 "Silent uninstall:\r\n  \"C:\\Program Files\\<App>\\unins000.exe\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART\r\n";
             analyzed = path.Text;
             SetActions(".exe");
+            if (r != null && r.Select == "busy") ShotBusy(analyzeButton, "Analyzing ExampleNotes-Setup.exe", -1);
+            else if (r != null && r.Select == "done") ShowDone("Analyzed ExampleNotes-Setup.exe.", "The report is below. Use the buttons at the top to carry on with this file.");
         }
 
         // The package for the next page: what the guess gives, or the bare file.

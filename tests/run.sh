@@ -9,7 +9,7 @@ done
 SRC=$(ls src/*.cs | grep -v -e '/Ui\.' -e '/Program\.cs$' | sort)
 # The page registry and what it needs (ToolPage and the controls under it) are tested too. They are only compiled here,
 # no window is made.
-for u in Base Kit Controls Controls2 ThemedScroll Style ListKit Common ShellContract Page Registry; do SRC="$SRC src/Ui.$u.cs"; done
+for u in Base Kit Controls Controls2 ThemedScroll Style ListKit Common ShellContract Job Page Registry; do SRC="$SRC src/Ui.$u.cs"; done
 mcs -langversion:5 -target:exe -warn:4 -warnaserror+ -noconfig -nostdlib \
   -r:$API/mscorlib.dll -r:$API/System.dll -r:$API/System.Core.dll -r:$API/System.Xml.dll -r:$API/System.Data.dll -r:$API/System.Drawing.dll \
   -r:$API/System.Windows.Forms.dll -r:$API/Accessibility.dll -r:$API/System.Management.dll -r:$API/System.Security.dll \

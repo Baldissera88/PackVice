@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 3.0.3" src="https://img.shields.io/badge/version-3.0.3-005fb8">
+  <img alt="Version 3.0.4" src="https://img.shields.io/badge/version-3.0.4-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -168,8 +168,8 @@ The account also needs an Intune role that can create and assign apps, such as I
 | Setting | Value |
 |---|---|
 | Install command | `msiexec /i PackVice.msi /qn` |
-| Uninstall command | `msiexec /x {3DC836D1-1BC8-459B-AA56-F9C2CA581F88} /qn` |
-| Detection | MSI product code `{3DC836D1-1BC8-459B-AA56-F9C2CA581F88}` (version 3.0.3) |
+| Uninstall command | `msiexec /x {D248C036-7194-49F3-95D5-D0985CAD7561} /qn` |
+| Detection | MSI product code `{D248C036-7194-49F3-95D5-D0985CAD7561}` (version 3.0.4) |
 | Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (the same for every version) |
 
 Each new version has a new product code, listed in the [changelog](CHANGELOG.md) and in the release notes. To deploy a new version with Intune or Configuration Manager, add it as a new app that supersedes the earlier one and detects the new product code.

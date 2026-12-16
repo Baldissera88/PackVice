@@ -211,6 +211,11 @@ namespace PackVice
         public Color GlyphColor = Color.Empty;
         float pulse;
         Timer pulseTimer;
+        // While a job started by this button runs: a spinner in place of the glyph, and the text of the job.
+        bool working;
+        string idleText;
+        Timer spinTimer;
+        int spin;
 
         public FlatButton(string text, Glyph glyph)
         {
@@ -227,6 +232,37 @@ namespace PackVice
             if (Enabled) OnClick(EventArgs.Empty);
         }
 
+        public bool Working { get { return working; } }
+
+        // Shows the busy label ("Building...") with a small spinner. The button is not clickable meanwhile, but is drawn as usual.
+        public void StartWork(string label)
+        {
+            if (!working) idleText = Text;
+            working = true;
+            Enabled = false;
+            Text = label;
+            if (spinTimer == null)
+            {
+                spinTimer = new Timer();
+                spinTimer.Interval = 70;
+                spinTimer.Tick += delegate { spin = (spin + 1) % 12; Invalidate(); };
+            }
+            spinTimer.Start();
+            AutoWidth();
+            Invalidate();
+        }
+
+        public void StopWork()
+        {
+            if (!working) return;
+            working = false;
+            if (spinTimer != null) spinTimer.Stop();
+            Text = idleText;
+            Enabled = true;
+            AutoWidth();
+            Invalidate();
+        }
+
         int Pad
         {
             get { return Dpi.S(Compact ? 10 : 14); }
@@ -240,7 +276,7 @@ namespace PackVice
             else
             {
                 if (hasText) w += TextRenderer.MeasureText(Text, Fonts.Ui).Width;
-                if (Glyph != Glyph.None) w += Dpi.S(24);
+                if (Glyph != Glyph.None || working) w += Dpi.S(24);
             }
             if (Trailing != Glyph.None) w += Dpi.S(20);
             Width = Math.Max(w, Dpi.S(32));
@@ -280,26 +316,33 @@ namespace PackVice
             RectangleF r = new RectangleF(0, 0, Width, Height);
             float rad = Dpi.F(5);
             Color fg = T.Text, glyphC = T.Text2;
+            bool on = Enabled || working;
             if (Primary)
             {
-                Draw.Fill(g, r, rad, !Enabled ? T.Divider : down ? Theme.Mix(T.Accent, surface, 0.2f) : hover ? T.AccentHover : T.Accent);
-                fg = glyphC = Enabled ? T.OnAccent : T.Text3;
+                Draw.Fill(g, r, rad, !on ? T.Divider : working ? Theme.Mix(T.Accent, surface, 0.15f) : down ? Theme.Mix(T.Accent, surface, 0.2f) : hover ? T.AccentHover : T.Accent);
+                fg = glyphC = on ? T.OnAccent : T.Text3;
             }
             else
             {
-                Color bg = Checked ? T.AccentSoft : down ? Theme.Over(surface, T.Pressed) : hover && Enabled ? Theme.Over(surface, T.Hover) : Color.Empty;
+                Color bg = working ? T.AccentSoft : Checked ? T.AccentSoft : down ? Theme.Over(surface, T.Pressed) : hover && Enabled ? Theme.Over(surface, T.Hover) : Color.Empty;
                 if (!bg.IsEmpty) Draw.Fill(g, r, rad, bg);
-                if (Checked) Draw.Stroke(g, r, rad, T.Accent, 1f);
+                if (working) Draw.Stroke(g, r, rad, T.Accent, 1f);
+                else if (Checked) Draw.Stroke(g, r, rad, T.Accent, 1f);
                 else if (Outline) Draw.Stroke(g, r, rad, hover && Enabled ? T.Text3 : T.Divider, 1f);
-                if (Checked) fg = glyphC = T.Accent;
-                if (!Enabled) fg = glyphC = T.Text3;
+                if (Checked || working) fg = glyphC = T.Accent;
+                if (!on) fg = glyphC = T.Text3;
             }
             if (!GlyphColor.IsEmpty && Enabled && !Checked && !Primary) glyphC = GlyphColor;
             if (pulse > 0) Draw.Fill(g, r, rad, Color.FromArgb((int)(pulse * 70), T.OkFg));
             bool hasText = !string.IsNullOrEmpty(Text);
             int x = Pad;
             int gs = Dpi.S(16);
-            if (Glyph != Glyph.None)
+            if (working)
+            {
+                DrawSpinner(g, new RectangleF(x, (Height - gs) / 2f, gs, gs), glyphC);
+                x += Dpi.S(24);
+            }
+            else if (Glyph != Glyph.None)
             {
                 float gx = hasText ? x : (Width - gs) / 2f - (Trailing != Glyph.None ? Dpi.S(8) : 0);
                 Draw.Icon(g, Glyph, new RectangleF(gx, (Height - gs) / 2f, gs, gs), glyphC);
@@ -318,7 +361,7 @@ namespace PackVice
             if (hasText)
             {
                 Rectangle tr = new Rectangle(x, 0, Math.Max(0, right - x), Height);
-                TextFormatFlags f = Draw.Line | (Glyph != Glyph.None ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter);
+                TextFormatFlags f = Draw.Line | (Glyph != Glyph.None || working ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter);
                 Draw.Text(g, Text, Fonts.Ui, tr, fg, f);
             }
             if (Trailing != Glyph.None)
@@ -327,6 +370,23 @@ namespace PackVice
                 Draw.Icon(g, Trailing, new RectangleF(Width - Dpi.S(10) - ts - Dpi.S(2), (Height - ts) / 2f, ts, ts), Primary ? fg : T.Text3);
             }
             if (Focused && ShowFocusCues) Draw.Stroke(g, r, rad, T.Accent, Dpi.F(1.5f));
+        }
+
+        // An open ring that turns: the sign that the job of this button is going on.
+        void DrawSpinner(Graphics g, RectangleF r, Color c)
+        {
+            r.Inflate(-Dpi.F(2), -Dpi.F(2));
+            System.Drawing.Drawing2D.SmoothingMode old = g.SmoothingMode;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (Pen faint = new Pen(Color.FromArgb(70, c), Dpi.F(2f)))
+                g.DrawEllipse(faint, r);
+            using (Pen p = new Pen(c, Dpi.F(2f)))
+            {
+                p.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+                p.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                g.DrawArc(p, r, spin * 30f, 100f);
+            }
+            g.SmoothingMode = old;
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
@@ -341,6 +401,7 @@ namespace PackVice
         protected override void Dispose(bool disposing)
         {
             if (disposing && pulseTimer != null) pulseTimer.Dispose();
+            if (disposing && spinTimer != null) spinTimer.Dispose();
             base.Dispose(disposing);
         }
     }

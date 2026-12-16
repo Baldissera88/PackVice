@@ -94,6 +94,8 @@ namespace PackVice
             internalName.Text = "notes";
             output.Text = file.Text;
             signedWarning.Text = "This file is signed. Changing it removes the signature.";
+            if (r != null && r.Select == "busy") ShotBusy(HeadButton("Apply"), "Updating notes.exe", -1);
+            else if (r != null && r.Select == "done") ShowDone("Updated notes.exe.", "The version information and the icon are written. Sign the file again if it was signed.", new ResultAction("Show the file", Glyph.Folder, null), new ResultAction("Sign it", Glyph.Shield, null));
         }
 
         public override bool CanOpen(string p) { return p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase); }
@@ -108,7 +110,17 @@ namespace PackVice
         {
             string p = file.Text.Trim().Trim('"');
             if (!File.Exists(p)) { Error(new FileNotFoundException("Choose an EXE or DLL.")); return; }
-            VersionFields v = VersionFields.FromFile(p);
+            VersionFields v = null;
+            PeInfo pe = null;
+            Run("Reading " + Path.GetFileName(p), delegate ()
+            {
+                v = VersionFields.FromFile(p);
+                pe = Analyzer.ReadPe(p);
+            }, delegate { ShowRead(p, v, pe); });
+        }
+
+        void ShowRead(string p, VersionFields v, PeInfo pe)
+        {
             fileVersion.Text = v.FileVersion;
             productVersion.Text = v.ProductVersion;
             productName.Text = v.ProductName;
@@ -119,7 +131,6 @@ namespace PackVice
             internalName.Text = v.InternalName;
             comments.Text = v.Comments;
             output.Text = p;
-            PeInfo pe = Analyzer.ReadPe(p);
             signedWarning.Text = pe.HasSignature ? "This file is signed. Changing it removes the signature." : "";
             if (pe.OverlaySize > 0)
                 signedWarning.Text += (signedWarning.Text.Length > 0 ? " " : "") + "It also has data appended after the program (typical for setup EXEs). Windows may drop that data when it rewrites the file, so test the result or use a copy.";
@@ -160,7 +171,10 @@ namespace PackVice
             }
             string ico = doIcon.Checked ? icon.Text.Trim().Trim('"') : null;
             if (doIcon.Checked && !File.Exists(ico)) { Error(new FileNotFoundException("Choose an .ico file.")); return; }
-            Run("Updating " + Path.GetFileName(o), delegate () { ExeResources.Apply(p, o, v, ico, SafeLog); }, null);
+            Run("Updating " + Path.GetFileName(o), delegate () { ExeResources.Apply(p, o, v, ico, SafeLog); }, delegate
+            {
+                ShowDone("Updated " + Path.GetFileName(o) + ".", "The version information and the icon are written. Sign the file again if it was signed.", OpenFolderAction(o, "Show the file"), new ResultAction("Sign it", Glyph.Shield, delegate { Go(PageIds.Sign, Handoff.ForPath(o)); }));
+            });
         }
     }
 }

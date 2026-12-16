@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="3DC836D1-1BC8-459B-AA56-F9C2CA581F88" Name="PackVice" Language="1033"
-           Version="3.0.3" Manufacturer="Daniel L. Baldissera"
+  <Product Id="D248C036-7194-49F3-95D5-D0985CAD7561" Name="PackVice" Language="1033"
+           Version="3.0.4" Manufacturer="Daniel L. Baldissera"
            UpgradeCode="7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64"
              Description="PackVice - MSI, MST, EXE and Intune packaging tool" />
@@ -23,7 +23,7 @@
       <Directory Id="ProgramFiles64Folder">
         <Directory Id="INSTALLDIR" Name="PackVice">
           <Component Id="PackViceExe" Guid="2B7B0E6C-4A64-4C0B-8D8E-3B0C2F5D7A11" Win64="yes">
-            <File Id="PackViceExe" Source="PackVice.exe" KeyPath="yes" DefaultVersion="3.0.3.0">
+            <File Id="PackViceExe" Source="PackVice.exe" KeyPath="yes" DefaultVersion="3.0.4.0">
               <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="PackVice"
                         WorkingDirectory="INSTALLDIR" Icon="PackVice.ico" Advertise="yes" />
             </File>

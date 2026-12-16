@@ -221,7 +221,7 @@ namespace PackVice
 
         void RefreshIndex()
         {
-            if (!EnsureCatalogs()) { Ui.Notify(FindForm(), "Not available in this build.", AppInfo.Name); return; }
+            if (!EnsureCatalogs()) { ShowResult(ResultKind.Info, "Not available in this build.", ""); return; }
             indexTried = true;
             Run("Downloading the winget index", delegate (IJob job)
             {
@@ -243,7 +243,7 @@ namespace PackVice
         {
             string term = query.Text.Trim();
             if (term.Length == 0) return;
-            if (!EnsureCatalogs()) { Ui.Notify(FindForm(), "Not available in this build.", AppInfo.Name); return; }
+            if (!EnsureCatalogs()) { ShowResult(ResultKind.Info, "Not available in this build.", ""); return; }
             Usage.Count(UsageCounters.WingetSearch);
             List<WingetPackage> found = new List<WingetPackage>();
             Run("Searching winget", delegate (IJob job)
@@ -267,10 +267,10 @@ namespace PackVice
         {
             string id = query.Text.Trim();
             if (id.Length == 0) return;
-            if (!EnsureCatalogs()) { Ui.Notify(FindForm(), "Not available in this build.", AppInfo.Name); return; }
+            if (!EnsureCatalogs()) { ShowResult(ResultKind.Info, "Not available in this build.", ""); return; }
             if (!GitHubCatalog.IsValidId(id))
             {
-                Ui.Notify(FindForm(), "That is not a winget id. Use the form Publisher.Package, like ExampleSoftware.ExampleNotes.", AppInfo.Name);
+                ShowResult(ResultKind.Info, "That is not a winget id. Use the form Publisher.Package, like ExampleSoftware.ExampleNotes.", "");
                 return;
             }
             Usage.Count(UsageCounters.WingetSearch);
@@ -317,7 +317,7 @@ namespace PackVice
                 UpdateStatus();
                 if (pkg == null)
                 {
-                    Ui.Notify(FindForm(), "There is no package with the id " + id + " in the winget catalog.", AppInfo.Name);
+                    ShowResult(ResultKind.Info, "There is no package with the id " + id + " in the winget catalog.", "");
                     return;
                 }
                 ShowPackage(pkg, m);
@@ -345,7 +345,7 @@ namespace PackVice
             string id = current.Id;
             Run("Reading " + id + " " + v, delegate (IJob job) { m = Active.GetManifest(id, v, job.Cancel); }, delegate
             {
-                if (m == null) { Ui.Notify(FindForm(), "That version has no manifest in the catalog.", AppInfo.Name); return; }
+                if (m == null) { ShowResult(ResultKind.Info, "That version has no manifest in the catalog.", ""); return; }
                 ShowManifest(m);
             });
         }
@@ -435,7 +435,7 @@ namespace PackVice
             WingetInstaller i = SelectedInstaller();
             WingetManifest m = manifest;
             if (m == null || i == null) return;
-            if (Services.Http == null) { Ui.Notify(FindForm(), "Not available in this build.", AppInfo.Name); return; }
+            if (Services.Http == null) { ShowResult(ResultKind.Info, "Not available in this build.", ""); return; }
             string file = null;
             AppPackage pkg = null;
             MismatchFacts changed = null;
@@ -445,8 +445,8 @@ namespace PackVice
                 {
                     file = WingetDownload.Download(Services.Http, m, i, null, delegate (long done, long total)
                     {
-                        if (total > 0) job.Progress((int)(done * 100 / total), "Downloading " + m.Name);
-                        else job.Progress(-1, "Downloading " + m.Name);
+                        if (total > 0) job.Progress((int)(done * 100 / total), "Downloading " + m.Name + ": " + BusyHints.Size(done) + " of " + BusyHints.Size(total));
+                        else job.Progress(-1, "Downloading " + m.Name + ": " + BusyHints.Size(done));
                     }, job.Cancel);
                     pkg = WingetPackageBuilder.Build(m, i, file);
                 }
@@ -460,6 +460,11 @@ namespace PackVice
                 Log("Downloaded " + file + " (SHA256 checked).");
                 info.Text = Describe(m, i) + Environment.NewLine + "Downloaded and checked:" + Environment.NewLine + file;
                 SetActions();
+                bool isMsi = MsiWrapRules.IsMsiInstaller(i, file);
+                ShowDone("Downloaded " + Path.GetFileName(file) + " and checked its SHA256.", "It is in " + Path.GetDirectoryName(file) + ". The buttons under the installer list carry on with it.",
+                    OpenFolderAction(file, "Show the file"),
+                    isMsi ? new ResultAction("Intune package", Glyph.Package, delegate { HandOff(PageIds.IntunePackage, HandoffActions.Prefill); })
+                          : new ResultAction("Build MSI", Glyph.Build, delegate { HandOff(PageIds.BuildMsi, HandoffActions.Prefill); }));
             });
         }
 
@@ -479,6 +484,7 @@ namespace PackVice
                 WingetMismatch.Discard(f);
                 Log("The file that did not match was deleted.");
                 info.Text = Describe(m, i) + Environment.NewLine + "The download did not match the SHA256 in the manifest. The file was deleted.";
+                ShowResult(ResultKind.Failed, "The download did not match the SHA256 in the manifest, so it was deleted.", "The vendor may have changed the file after the manifest was made. Try the other version, or open the release page of the app.");
                 return;
             }
             try
@@ -491,6 +497,7 @@ namespace PackVice
                 info.Text = Describe(m, i) + Environment.NewLine + "Kept, although it differs from the manifest. Signed by " + f.Signature.Signer
                     + (string.IsNullOrEmpty(f.ProductVersion) ? "" : ", version " + f.ProductVersion) + ":" + Environment.NewLine + kept;
                 SetActions();
+                ShowDone("Kept " + Path.GetFileName(kept) + ", although it differs from the manifest.", "It is signed by " + f.Signature.Signer + ". The package handed on carries the version and SHA256 of the file.", OpenFolderAction(kept, "Show the file"));
             }
             catch (Exception ex)
             {
@@ -515,7 +522,7 @@ namespace PackVice
             if (built == null) return;
             AppPackage p = built.Clone();
             if (!Go(pageId, Handoff.ForPackage(action, p)))
-                Ui.Notify(FindForm(), "That page is not available.", AppInfo.Name);
+                ShowResult(ResultKind.Info, "That page is not available.", "");
         }
 
         void SetActions()
@@ -619,8 +626,9 @@ namespace PackVice
             ShowPackage(p, m);
             UpdateStatus();
             if (r != null && r.Select == "mismatch") ShotMismatch(m, b);
-            IBusyDisplay bd = Host as IBusyDisplay;
-            if (r != null && r.Select == "downloading" && bd != null) bd.SetBusy("Downloading Example Notes...  95 MB of 210 MB", 45, delegate { });
+            if (r != null && r.Select == "downloading") ShotBusy(download, "Downloading Example Notes: 95 MB of 210 MB", 45);
+            if (r != null && r.Select == "downloaded")
+                ShowDone("Downloaded ExampleNotes-4.2.0-x64.exe and checked its SHA256.", "It is in C:\\Users\\Alex\\Downloads\\PackVice. The buttons under the installer list carry on with it.", new ResultAction("Show the file", Glyph.Folder, null), new ResultAction("Build MSI", Glyph.Build, null));
         }
 
         // Made-up data for a screenshot of the dialog.

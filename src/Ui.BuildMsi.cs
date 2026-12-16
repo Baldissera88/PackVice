@@ -162,8 +162,11 @@ namespace PackVice
             shortcuts.Rows.Clear();
             shortcuts.Rows.Add("notes.exe", "Example Notes", true, false, "");
             // --select wrap: a setup EXE wrapped, with the guess for its uninstall command.
-            IBusyDisplay bd = Host as IBusyDisplay;
-            if (r != null && r.Select == "building" && bd != null) bd.SetBusy("Building Example Notes 4.2.1.msi...", -1, delegate { });
+            if (r != null && r.Select == "building") ShotBusy(buildButton, "Building Example Notes 4.2.1.msi", -1);
+            if (r != null && r.Select == "built")
+                ShowDone("Built Example Notes 4.2.1.msi.", "Test in Sandbox installs and uninstalls it in a clean Windows Sandbox and shows what the uninstall leaves behind.", new ResultAction("Test in Sandbox", Glyph.Sandbox, null), new ResultAction("Analyze", Glyph.Search, null), new ResultAction("Open folder", Glyph.Folder, null));
+            if (r != null && r.Select == "failed")
+                ShowFailed("Building Example Notes 4.2.1.msi", new FileNotFoundException("Missing file: C:\\Packages\\Example Notes\\notes.exe. Add it again, or remove it from the list."));
             if (r != null && r.Select == "msi") ShowMsiNote(@"C:\Packages\Example Notes\ExampleNotes-4.2.1.msi");
             if (r != null && r.Select == "wrap")
             {
@@ -190,16 +193,46 @@ namespace PackVice
         {
             files.BeginUpdate();
             files.Items.Clear();
+            List<string> unknown = new List<string>();
             foreach (PackageFile f in items)
             {
-                long size = 0;
-                try { size = new FileInfo(f.Source).Length; } catch { }
-                if (size == 0 && Host != null && Host.IsShot) size = 4096L * (f.RelativePath.Length * 37 % 900 + 12);
-                ListViewItem li = new ListViewItem(new string[] { f.RelativePath, Analyzer.FormatSize(size), f.Source });
+                long size;
+                string shown = "";
+                if (Host != null && Host.IsShot) shown = Analyzer.FormatSize(4096L * (f.RelativePath.Length * 37 % 900 + 12));
+                else if (sizes.TryGetValue(f.Source, out size)) shown = Analyzer.FormatSize(size);
+                else unknown.Add(f.Source);
+                ListViewItem li = new ListViewItem(new string[] { f.RelativePath, shown, f.Source });
                 li.Tag = f;
                 files.Items.Add(li);
             }
             files.EndUpdate();
+            if (unknown.Count > 0) ReadSizes(unknown);
+        }
+
+        // File sizes come from disk, and a share can be slow: they are read in the background and the list fills in.
+        readonly Dictionary<string, long> sizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+
+        void ReadSizes(List<string> paths)
+        {
+            System.Threading.Tasks.Task.Run(delegate
+            {
+                Dictionary<string, long> got = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+                foreach (string s in paths)
+                {
+                    long len = 0;
+                    try { len = new FileInfo(s).Length; } catch (Exception) { }
+                    got[s] = len;
+                }
+                OnUi(delegate
+                {
+                    foreach (KeyValuePair<string, long> kv in got) sizes[kv.Key] = kv.Value;
+                    foreach (ListViewItem li in files.Items)
+                    {
+                        long v;
+                        if (li.SubItems.Count > 2 && li.SubItems[1].Text.Length == 0 && sizes.TryGetValue(li.SubItems[2].Text, out v)) li.SubItems[1].Text = Analyzer.FormatSize(v);
+                    }
+                });
+            });
         }
 
         PackageFile Selected()
@@ -228,9 +261,13 @@ namespace PackVice
 
         void AddFolder(string folder)
         {
-            AddPackageFiles(MsiProject.FilesFromFolder(folder));
-            if (name.Text.Length == 0) name.Text = Path.GetFileName(folder.TrimEnd('\\'));
-            SuggestOutput(folder);
+            List<PackageFile> found = null;
+            Run("Reading " + Path.GetFileName(folder.TrimEnd('\\')), delegate () { found = MsiProject.FilesFromFolder(folder); }, delegate
+            {
+                AddPackageFiles(found);
+                if (name.Text.Length == 0) name.Text = Path.GetFileName(folder.TrimEnd('\\'));
+                SuggestOutput(folder);
+            });
         }
 
         void AddFiles()
@@ -334,57 +371,65 @@ namespace PackVice
                 Log(Path.GetFileName(setup) + " is already an MSI, so it is not wrapped. Test it, package it for Intune or make an MST.");
                 return;
             }
-            if (ScriptCompiler.IsScript(setup)) PrefillScript(setup, pkg.Notes == "include-folder", pkg.Name);
-            else PrefillWrap(setup, pkg.InstallCommand);
-            if (!string.IsNullOrEmpty(pkg.Name)) name.Text = pkg.Name;
-            if (!string.IsNullOrEmpty(pkg.Publisher)) manufacturer.Text = pkg.Publisher;
-            if (!string.IsNullOrEmpty(pkg.Version)) version.Text = MsiVersion(pkg.Version);
-            if (!string.IsNullOrEmpty(pkg.IconPath)) icon.Text = pkg.IconPath;
-            if (!string.IsNullOrEmpty(pkg.UninstallCommand)) uninstall.Text = pkg.UninstallCommand;
+            Action finish = delegate
+            {
+                if (!string.IsNullOrEmpty(pkg.Name)) name.Text = pkg.Name;
+                if (!string.IsNullOrEmpty(pkg.Publisher)) manufacturer.Text = pkg.Publisher;
+                if (!string.IsNullOrEmpty(pkg.Version)) version.Text = MsiVersion(pkg.Version);
+                if (!string.IsNullOrEmpty(pkg.IconPath)) icon.Text = pkg.IconPath;
+                if (!string.IsNullOrEmpty(pkg.UninstallCommand)) uninstall.Text = pkg.UninstallCommand;
+            };
+            if (ScriptCompiler.IsScript(setup)) { PrefillScript(setup, pkg.Notes == "include-folder", pkg.Name); finish(); }
+            else PrefillWrap(setup, pkg.InstallCommand, finish);
         }
 
-        // From the analyzer: wrap a setup EXE in an MSI.
-        void PrefillWrap(string exe, string silentArgs)
+        // From the analyzer: wrap a setup EXE in an MSI. The setup file is read off the window thread (it can be on a share),
+        // then the form is filled in and after runs.
+        void PrefillWrap(string exe, string silentArgs, Action after)
         {
             Clear();
             items.Add(new PackageFile(exe, Path.GetFileName(exe)));
             RefreshFiles();
-            try
-            {
-                FileVersionInfo v = FileVersionInfo.GetVersionInfo(exe);
-                name.Text = string.IsNullOrEmpty(v.ProductName) ? Path.GetFileNameWithoutExtension(exe) : v.ProductName.Trim();
-                if (!string.IsNullOrEmpty(v.CompanyName)) manufacturer.Text = v.CompanyName.Trim();
-                version.Text = MsiVersion(v.ProductVersion ?? v.FileVersion);
-            }
-            catch { name.Text = Path.GetFileNameWithoutExtension(exe); }
-            // The handed-over command may hold the setup file itself ("setup.exe /S"); only its arguments go after [INSTALLDIR]setup.exe.
-            string file = Path.GetFileName(exe);
-            string args = silentArgs == null ? "/S" : MsiProject.ArgumentsAfter(silentArgs, file);
-            install.Text = args != null ? MsiProject.CommandFor(file, args) : silentArgs;
-            location.SelectedIndex = 1;
-            // The wrapper follows the installer: a 32-bit setup gives a 32-bit MSI.
+            FileVersionInfo v = null;
             PeInfo wrapPe = null;
-            try { wrapPe = Analyzer.ReadPe(exe); } catch (Exception) { }
-            arch.SelectedIndex = MsiWrapRules.Is64Bit(wrapPe) ? 0 : 1;
-            SuggestOutput(Path.GetDirectoryName(exe));
-            Log("Wrapping " + Path.GetFileName(exe) + ". Check the install command, and add the vendor's silent uninstall command so removing the MSI removes the app.");
-            GuessUninstall(exe, file);
-        }
-
-        // A first guess from the installer type, shown at once and marked as a guess. "Find the uninstall command" proves it.
-        void GuessUninstall(string exe, string file)
-        {
-            try
+            string guessType = null;
+            string file = Path.GetFileName(exe);
+            Run("Reading " + file, delegate ()
             {
-                if (uninstall.Text.Trim().Length > 0) return;
-                PeInfo pe = Analyzer.ReadPe(exe);
-                if (!pe.IsPe) return;
-                InstallerGuess g = Analyzer.GuessInstaller(exe, pe);
-                string cmd = SandboxFix.GuessForInstaller(g.Type, file, name.Text);
-                if (cmd == null) return;
-                SetUninstall(cmd, "Guessed from the installer type (" + g.Type + ") \u2014 test it. Use Find the uninstall command to read the real one in Windows Sandbox.");
-            }
-            catch (Exception) { }
+                try { v = FileVersionInfo.GetVersionInfo(exe); } catch (Exception) { }
+                try { wrapPe = Analyzer.ReadPe(exe); } catch (Exception) { }
+                try
+                {
+                    if (wrapPe != null && wrapPe.IsPe)
+                    {
+                        InstallerGuess g = Analyzer.GuessInstaller(exe, wrapPe);
+                        guessType = g.Type;
+                    }
+                }
+                catch (Exception) { }
+            }, delegate
+            {
+                if (v != null)
+                {
+                    name.Text = string.IsNullOrEmpty(v.ProductName) ? Path.GetFileNameWithoutExtension(exe) : v.ProductName.Trim();
+                    if (!string.IsNullOrEmpty(v.CompanyName)) manufacturer.Text = v.CompanyName.Trim();
+                    version.Text = MsiVersion(v.ProductVersion ?? v.FileVersion);
+                }
+                else name.Text = Path.GetFileNameWithoutExtension(exe);
+                // The handed-over command may hold the setup file itself ("setup.exe /S"); only its arguments go after [INSTALLDIR]setup.exe.
+                string args = silentArgs == null ? "/S" : MsiProject.ArgumentsAfter(silentArgs, file);
+                install.Text = args != null ? MsiProject.CommandFor(file, args) : silentArgs;
+                location.SelectedIndex = 1;
+                // The wrapper follows the installer: a 32-bit setup gives a 32-bit MSI.
+                arch.SelectedIndex = MsiWrapRules.Is64Bit(wrapPe) ? 0 : 1;
+                SuggestOutput(Path.GetDirectoryName(exe));
+                Log("Wrapping " + file + ". Check the install command, and add the vendor's silent uninstall command so removing the MSI removes the app.");
+                // A first guess from the installer type, shown at once and marked as a guess. "Find the uninstall command" proves it.
+                string guessed = guessType == null ? null : SandboxFix.GuessForInstaller(guessType, file, name.Text);
+                if (uninstall.Text.Trim().Length == 0 && guessed != null)
+                    SetUninstall(guessed, "Guessed from the installer type (" + guessType + ") \u2014 test it. Use Find the uninstall command to read the real one in Windows Sandbox.");
+                if (after != null) after();
+            });
         }
 
         // --- find the uninstall command in Windows Sandbox ---
@@ -430,18 +475,23 @@ namespace PackVice
                 if (now != SandboxStatus.Ready || prepared == null)
                 {
                     string copy;
-                    Ui.Notify(FindForm(), SandboxCheck.Explain(now, out copy), AppInfo.Name);
+                    ShowResult(ResultKind.Failed, "Windows Sandbox is not ready.", SandboxCheck.Explain(now, out copy));
                     return;
                 }
                 try { SandboxRunner.Start(prepared); }
-                catch (Exception ex) { Error(ex); return; }
+                catch (Exception ex) { ShowFailed("Starting Windows Sandbox", ex); return; }
                 if (discoverWatch != null) discoverWatch.Dispose();
-                findUninstall.Enabled = false;
                 Log("Windows Sandbox is starting. It installs " + file + " once and reads what it adds. This can take a minute.");
-                discoverWatch = new SandboxWatch(prepared.ResultsFolder, o.TimeoutMinutes);
-                discoverWatch.Progress += delegate (SandboxLive l) { OnUi(delegate { Log("Find the uninstall command: " + l.Text + "..."); }); };
-                discoverWatch.Finished += delegate (SandboxReport rep) { OnUi(delegate { Discovered(rep); }); };
-                discoverWatch.Start();
+                SandboxWatch watch = new SandboxWatch(prepared.ResultsFolder, o.TimeoutMinutes);
+                discoverWatch = watch;
+                discoverWork = BeginWork("Finding the uninstall command in Windows Sandbox: starting", delegate
+                {
+                    watch.Dispose();
+                    OnUi(delegate { EndDiscover(); ShowResult(ResultKind.Info, "Cancelled: finding the uninstall command.", "PackVice stopped waiting. Close the Windows Sandbox window yourself if it is still open."); });
+                });
+                watch.Progress += delegate (SandboxLive l) { OnUi(delegate { Log("Find the uninstall command: " + l.Text + "..."); if (discoverWork != null) SetWork(discoverWork, "Finding the uninstall command in Windows Sandbox: " + l.Text.TrimEnd('.') + "...", -1); }); };
+                watch.Finished += delegate (SandboxReport rep) { OnUi(delegate { if (discoverWork == null) return; EndDiscover(); Discovered(rep); }); };
+                watch.Start();
             });
         }
 
@@ -455,15 +505,23 @@ namespace PackVice
             catch (Exception) { }
         }
 
+        Work discoverWork;
+
+        void EndDiscover()
+        {
+            Work w = discoverWork;
+            discoverWork = null;
+            if (w != null) EndWork(w);
+        }
+
         void Discovered(SandboxReport rep)
         {
-            findUninstall.Enabled = true;
             List<UninstallChoice> choices = SandboxFix.Choices(rep, false);
             if (choices.Count == 0)
             {
                 string why = rep.ArpNew.Count == 0 ? "The setup added no uninstall entry." : "The new uninstall entries have no uninstall string PackVice can make silent.";
                 Log("No uninstall command found. " + why + " Check the install command, or write the uninstall command yourself.");
-                Ui.Notify(FindForm(), "No uninstall command found. " + why, AppInfo.Name);
+                ShowResult(ResultKind.Failed, "No uninstall command found. " + why, "Check the install command, or write the uninstall command yourself.");
                 return;
             }
             if (choices.Count == 1) { UseChoice(choices[0]); return; }
@@ -482,12 +540,14 @@ namespace PackVice
                 m.Items.Add(c.Label, null, delegate { UseChoice(pick); });
             }
             Log("The setup added " + choices.Count + " uninstall entries. Choose the one for the app.");
+            ShowResult(ResultKind.Info, "The setup added " + choices.Count + " uninstall entries.", "Choose the one for the app from the list that opened under the button.");
             m.Show(findUninstall, new Point(0, findUninstall.Height));
         }
 
         void UseChoice(UninstallChoice c)
         {
             SetUninstall(c.Command, "From " + c.Label + " in Windows Sandbox. " + (c.Note ?? "") + " Test the MSI before you publish it.");
+            ShowDone("The uninstall command is filled in.", "It comes from " + c.Label + " in Windows Sandbox. Build the MSI, then test it before you publish it.");
             Log("The uninstall command is now: " + c.Command);
         }
 
@@ -566,18 +626,23 @@ namespace PackVice
             {
                 MsiBuilder.Validate(p);
                 if (outFile.Length == 0) throw new ArgumentException("Choose where to save the MSI.");
-                foreach (PackageFile f in p.Files) if (!File.Exists(f.Source)) throw new FileNotFoundException("Missing file: " + f.Source);
             }
             catch (Exception ex) { Error(ex); return; }
             Settings.Set("Manufacturer", p.Manufacturer);
-            Run("Building " + Path.GetFileName(outFile), delegate () { MsiBuilder.BuildFile(p, outFile, SafeLog); }, delegate ()
+            Run("Building " + Path.GetFileName(outFile), delegate ()
+            {
+                // The files can be on a share: they are checked here, off the window thread.
+                foreach (PackageFile f in p.Files) if (!File.Exists(f.Source)) throw new FileNotFoundException("Missing file: " + f.Source + ". Add it again, or remove it from the list.");
+                MsiBuilder.BuildFile(p, outFile, SafeLog);
+            }, delegate ()
             {
                 lastBuilt = outFile;
                 Log("Built " + outFile);
                 Log("Install: msiexec /i \"" + Path.GetFileName(outFile) + "\" /qn   Uninstall: msiexec /x \"" + Path.GetFileName(outFile) + "\" /qn");
-                int pick = Dlg.Choose(FindForm(), AppInfo.Name, "The MSI is ready.\r\n\r\n" + outFile + "\r\n\r\nTest in Sandbox installs and uninstalls it in a clean Windows Sandbox and shows what the uninstall leaves behind.", "Test in Sandbox", "Analyze", "Close");
-                if (pick == 0) TestBuilt();
-                else if (pick == 1) Go(PageIds.Analyze, Handoff.ForPath(outFile));
+                ShowDone("Built " + Path.GetFileName(outFile) + ".", "Test in Sandbox installs and uninstalls it in a clean Windows Sandbox and shows what the uninstall leaves behind.",
+                    new ResultAction("Test in Sandbox", Glyph.Sandbox, delegate { TestBuilt(); }),
+                    new ResultAction("Analyze", Glyph.Search, delegate { Go(PageIds.Analyze, Handoff.ForPath(outFile)); }),
+                    OpenFolderAction(outFile, "Open folder"));
             });
         }
 
@@ -597,24 +662,34 @@ namespace PackVice
                     if (pick == 0) TestSetup(setup);
                     return;
                 }
-                Ui.Notify(FindForm(), "Build the MSI first. Test in Sandbox then installs and uninstalls it in a clean Windows Sandbox.", AppInfo.Name);
+                ShowResult(ResultKind.Info, "Build the MSI first. Test in Sandbox then installs and uninstalls it in a clean Windows Sandbox.", "");
                 return;
             }
-            AppPackage pkg = Services.GuessPackage != null ? Services.GuessPackage(msi) : null;
-            if (pkg == null)
+            AppPackage pkg = null;
+            Run("Reading " + Path.GetFileName(msi), delegate ()
             {
-                pkg = new AppPackage();
-                pkg.SourceFolder = Path.GetDirectoryName(Path.GetFullPath(msi));
-                pkg.SetupFile = Path.GetFileName(msi);
-                pkg.InstallCommand = "msiexec /i \"" + pkg.SetupFile + "\" /qn /norestart";
-            }
-            if (!Go(PageIds.Sandbox, Handoff.ForPackage(HandoffActions.Test, pkg))) Log("Test in Sandbox is not available in this build.");
+                pkg = Services.GuessPackage != null ? Services.GuessPackage(msi) : null;
+            }, delegate
+            {
+                if (pkg == null)
+                {
+                    pkg = new AppPackage();
+                    pkg.SourceFolder = Path.GetDirectoryName(Path.GetFullPath(msi));
+                    pkg.SetupFile = Path.GetFileName(msi);
+                    pkg.InstallCommand = "msiexec /i \"" + pkg.SetupFile + "\" /qn /norestart";
+                }
+                if (!Go(PageIds.Sandbox, Handoff.ForPackage(HandoffActions.Test, pkg))) Log("Test in Sandbox is not available in this build.");
+            });
         }
 
         void TestSetup(PackageFile setup)
         {
-            AppPackage pkg = MsiWrapRules.PackageForSetup(setup, install.Text, Services.GuessPackage);
-            if (!Go(PageIds.Sandbox, Handoff.ForPackage(HandoffActions.Test, pkg))) Log("Test in Sandbox is not available in this build.");
+            string cmd = install.Text;
+            AppPackage pkg = null;
+            Run("Reading " + setup.RelativePath, delegate () { pkg = MsiWrapRules.PackageForSetup(setup, cmd, Services.GuessPackage); }, delegate
+            {
+                if (!Go(PageIds.Sandbox, Handoff.ForPackage(HandoffActions.Test, pkg))) Log("Test in Sandbox is not available in this build.");
+            });
         }
 
         void TestMsiFile(string path)
@@ -626,8 +701,11 @@ namespace PackVice
         void MsiToIntune(string path)
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
-            AppPackage pkg = MsiWrapRules.PackageForSetup(new PackageFile(path, Path.GetFileName(path)), null, Services.GuessPackage);
-            Go(PageIds.IntunePackage, Handoff.ForPackage(HandoffActions.Prefill, pkg));
+            AppPackage pkg = null;
+            Run("Reading " + Path.GetFileName(path), delegate () { pkg = MsiWrapRules.PackageForSetup(new PackageFile(path, Path.GetFileName(path)), null, Services.GuessPackage); }, delegate
+            {
+                Go(PageIds.IntunePackage, Handoff.ForPackage(HandoffActions.Prefill, pkg));
+            });
         }
 
         void ShowMsiNote(string path)
