@@ -15,7 +15,7 @@ namespace PackVice
         {
             if (string.IsNullOrEmpty(command)) return command;
             if (!MsiexecWord.IsMatch(command) || LogSwitch.IsMatch(command)) return command;
-            return command.TrimEnd() + " /l*v " + SandboxPaths.Results + @"\logs\" + logName;
+            return command.TrimEnd() + " /l*v " + SandboxPaths.LocalLogs + @"\" + logName;
         }
 
         // config.json: what step.ps1 and run.ps1 read.
@@ -68,12 +68,18 @@ $root = 'C:\PackVice'
 $results = Join-Path $root 'Results'
 $tools = Join-Path $root 'Tools'
 $work = Join-Path $root 'Work'
+$local = Join-Path $root 'Local'
+$localTools = Join-Path $local 'Tools'
+$localResults = Join-Path $local 'Results'
 $started = Get-Date
 $config = Get-Content -LiteralPath (Join-Path $tools 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $steps = New-Object System.Collections.ArrayList
 $arpNew = @()
 $errorText = $null
 $null = New-Item -ItemType Directory -Force -Path (Join-Path $results 'logs')
+$null = New-Item -ItemType Directory -Force -Path (Join-Path $localResults 'logs')
+$null = New-Item -ItemType Directory -Force -Path $localTools
+Copy-Item -Path (Join-Path $tools '*') -Destination $localTools -Recurse -Force
 
 function Get-Now {
     return (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
@@ -82,6 +88,11 @@ function Get-Now {
 function Save-Json([string]$Path, $Value) {
     $text = ConvertTo-Json -InputObject $Value -Depth 5
     [System.IO.File]::WriteAllText($Path, $text, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Copy-LocalLogs {
+    Get-ChildItem -LiteralPath (Join-Path $localResults 'logs') -File -ErrorAction SilentlyContinue |
+        ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $results ('logs\' + $_.Name)) -Force -ErrorAction SilentlyContinue }
 }
 
 function Write-Status([string]$Step, [string]$State) {
@@ -137,35 +148,46 @@ function Get-Arp {
 
 function Invoke-Step([string]$Name) {
     Write-Status $Name 'running'
+    $localFile = Join-Path $localResults ($Name + '.json')
     $resultFile = Join-Path $results ($Name + '.json')
-    Remove-Item -LiteralPath $resultFile -ErrorAction SilentlyContinue
-    $script = Join-Path $tools 'step.ps1'
+    Remove-Item -LiteralPath $localFile, $resultFile -ErrorAction SilentlyContinue
+    $script = Join-Path $localTools 'step.ps1'
     $startError = $null
     if ($config.asSystem) {
         $taskName = 'PackVice-' + $Name
-        $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -ExecutionPolicy Bypass -File ""' + $script + '"" -Step ' + $Name)
+        $action = New-ScheduledTaskAction -Execute (Join-Path $env:windir 'System32\WindowsPowerShell\v1.0\powershell.exe') -Argument ('-NoProfile -ExecutionPolicy Bypass -File ""' + $script + '"" -Step ' + $Name)
         $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
         $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
         $null = Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Settings $settings -Force
         Start-ScheduledTask -TaskName $taskName
-        $startError = $null
         $until = (Get-Date).AddSeconds(15)
         do {
             Start-Sleep -Seconds 1
             $info = Get-ScheduledTaskInfo -TaskName $taskName
-        } while ($info.LastTaskResult -eq 267011 -and -not (Test-Path -LiteralPath $resultFile) -and (Get-Date) -lt $until)
-        if (-not (Test-Path -LiteralPath $resultFile) -and ($info.LastTaskResult -eq 267011 -or ($info.LastTaskResult -ne 0 -and $info.LastTaskResult -ne 267009))) {
+        } while ($info.LastTaskResult -eq 267011 -and -not (Test-Path -LiteralPath $localFile) -and (Get-Date) -lt $until)
+        if (-not (Test-Path -LiteralPath $localFile) -and $info.LastTaskResult -eq 267011) {
             $startError = 'The scheduled task for the SYSTEM account did not start (result 0x' + ([uint32]$info.LastTaskResult).ToString('X') + ').'
         }
         $deadline = (Get-Date).AddMinutes([int]$config.timeoutMinutes + 2)
-        while ($null -eq $startError -and -not (Test-Path -LiteralPath $resultFile) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2 }
-        Start-Sleep -Milliseconds 500
+        while ($null -eq $startError -and -not (Test-Path -LiteralPath $localFile) -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 2
+            $state = (Get-ScheduledTask -TaskName $taskName).State
+            if ([string]$state -ne 'Running' -and -not (Test-Path -LiteralPath $localFile)) {
+                Start-Sleep -Seconds 2
+                if (-not (Test-Path -LiteralPath $localFile)) {
+                    $info = Get-ScheduledTaskInfo -TaskName $taskName
+                    $startError = 'The step stopped without a result (task result 0x' + ([uint32]$info.LastTaskResult).ToString('X') + '). See logs\step-' + $Name + '.log.'
+                }
+            }
+        }
         Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
     } else {
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script -Step $Name
+        & (Join-Path $env:windir 'System32\WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File $script -Step $Name
     }
-    if (Test-Path -LiteralPath $resultFile) {
-        return Get-Content -LiteralPath $resultFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    Copy-LocalLogs
+    if (Test-Path -LiteralPath $localFile) {
+        Copy-Item -LiteralPath $localFile -Destination $resultFile -Force
+        return Get-Content -LiteralPath $localFile -Raw -Encoding UTF8 | ConvertFrom-Json
     }
     if ($startError) {
         return [pscustomobject]@{ name = $Name; exitCode = -1; timedOut = $false; detected = $false; output = ''; error = $startError }
@@ -212,6 +234,7 @@ try {
 } catch {
     $errorText = $_.Exception.Message
 } finally {
+    Copy-LocalLogs
     $logs = @(Get-ChildItem -LiteralPath (Join-Path $results 'logs') -File -ErrorAction SilentlyContinue | ForEach-Object { 'logs\' + $_.Name })
     Save-Json (Join-Path $results 'steps.json') ([ordered]@{ version = 1; steps = @($steps); arpNew = @($arpNew); logs = $logs; error = $errorText })
     Set-Content -LiteralPath (Join-Path $results 'done.flag') -Value 'done'
@@ -231,11 +254,12 @@ try {
 
 $ErrorActionPreference = 'Stop'
 $root = 'C:\PackVice'
-$results = Join-Path $root 'Results'
-$tools = Join-Path $root 'Tools'
+$results = Join-Path $root 'Local\Results'
+$tools = Join-Path $root 'Local\Tools'
 $work = Join-Path $root 'Work'
-$config = Get-Content -LiteralPath (Join-Path $tools 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $null = New-Item -ItemType Directory -Force -Path (Join-Path $results 'logs')
+Start-Transcript -LiteralPath (Join-Path $results ('logs\step-' + $Step + '.log')) -Force | Out-Null
+$config = Get-Content -LiteralPath (Join-Path $tools 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 
 function Get-Now {
     return (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
@@ -285,7 +309,7 @@ if ($Step -eq 'install' -or $Step -eq 'uninstall') {
         error = $problem
     })
 } else {
-    $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tools 'detect.ps1')
+    $output = & (Join-Path $env:windir 'System32\WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tools 'detect.ps1')
     $exitCode = $LASTEXITCODE
     $text = ($output | Out-String).Trim()
     Save-Json (Join-Path $results ($Step + '.json')) ([ordered]@{
@@ -295,6 +319,7 @@ if ($Step -eq 'install' -or $Step -eq 'uninstall') {
         exitCode = $exitCode
     })
 }
+Stop-Transcript | Out-Null
 ";
     }
 }

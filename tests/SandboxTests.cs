@@ -206,7 +206,7 @@ namespace PackVice.Tests
 
         static void CommandPreparation()
         {
-            T.Equal("msiexec /i \"a.msi\" /qn /l*v C:\\PackVice\\Results\\logs\\install-msi.log", SandboxScripts.PrepareCommand("msiexec /i \"a.msi\" /qn", "install-msi.log"), "command: an msiexec command gets a log");
+            T.Equal("msiexec /i \"a.msi\" /qn /l*v C:\\PackVice\\Local\\Results\\logs\\install-msi.log", SandboxScripts.PrepareCommand("msiexec /i \"a.msi\" /qn", "install-msi.log"), "command: an msiexec command gets a log");
             T.Equal("msiexec /i a.msi /qn /L*v C:\\x.log", SandboxScripts.PrepareCommand("msiexec /i a.msi /qn /L*v C:\\x.log", "install-msi.log"), "command: an existing /L*v is kept");
             T.Equal("msiexec /i a.msi /lv x.log /qn", SandboxScripts.PrepareCommand("msiexec /i a.msi /lv x.log /qn", "install-msi.log"), "command: an existing /lv is kept");
             T.Equal("setup.exe /S", SandboxScripts.PrepareCommand("setup.exe /S", "install-msi.log"), "command: other commands stay");
@@ -225,8 +225,8 @@ namespace PackVice.Tests
             o.CloseWhenDone = true;
             Dictionary<string, object> d = Json.Parse(SandboxScripts.Config(o)) as Dictionary<string, object>;
             T.Check(d != null, "config: parses");
-            T.Check(Json.Text(d["install"]).EndsWith(@"C:\PackVice\Results\logs\install-msi.log"), "config: install command with its log");
-            T.Check(Json.Text(d["uninstall"]).EndsWith(@"C:\PackVice\Results\logs\uninstall-msi.log"), "config: uninstall command with its log");
+            T.Check(Json.Text(d["install"]).EndsWith(@"C:\PackVice\Local\Results\logs\install-msi.log"), "config: install command with its log");
+            T.Check(Json.Text(d["uninstall"]).EndsWith(@"C:\PackVice\Local\Results\logs\uninstall-msi.log"), "config: uninstall command with its log");
             T.Equal("false", Json.Text(d["asSystem"]), "config: as system");
             T.Equal("true", Json.Text(d["bit32"]), "config: 32-bit");
             T.Equal(12L, Json.Long(d["timeoutMinutes"]), "config: timeout");
