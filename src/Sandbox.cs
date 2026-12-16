@@ -147,6 +147,8 @@ namespace PackVice
         public int TimeoutMinutes = 30;
         public bool CloseWhenDone;
         public bool TestUninstall = true;
+        // Only installs and reads the new uninstall entries. No detection and no uninstall step.
+        public bool Discover;
 
         // Networking after the policy: DisableSandboxNetworking turns it off whatever was chosen.
         public bool EffectiveNetworking

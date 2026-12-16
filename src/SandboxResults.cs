@@ -30,7 +30,7 @@ namespace PackVice
         public bool View32;
     }
 
-    public enum SandboxOutcome { Passed, Failed, Incomplete }
+    public enum SandboxOutcome { Passed, PassedWithWarnings, Failed, Incomplete }
 
     public sealed class SandboxVerdict
     {
@@ -38,6 +38,11 @@ namespace PackVice
         // One sentence for every failed point.
         public List<string> Problems = new List<string>();
         public List<string> Notes = new List<string>();
+        // Things that do not fail the test but need a look, like entries that stay after the uninstall.
+        public List<string> Warnings = new List<string>();
+
+        // Passed, with or without warnings.
+        public bool IsPass { get { return Outcome == SandboxOutcome.Passed || Outcome == SandboxOutcome.PassedWithWarnings; } }
 
         public string Headline
         {
@@ -46,6 +51,7 @@ namespace PackVice
                 switch (Outcome)
                 {
                     case SandboxOutcome.Passed: return "Passed";
+                    case SandboxOutcome.PassedWithWarnings: return "Passed with warnings";
                     case SandboxOutcome.Failed: return "Failed";
                     default: return "Not finished";
                 }
@@ -63,6 +69,8 @@ namespace PackVice
         public bool Done;
         public List<SandboxStep> Steps = new List<SandboxStep>();
         public List<SandboxArpEntry> ArpNew = new List<SandboxArpEntry>();
+        // New entries that are still there after the uninstall
+        public List<SandboxArpEntry> ArpLeft = new List<SandboxArpEntry>();
         // Paths relative to the results folder
         public List<string> Logs = new List<string>();
         public string Error;
@@ -177,7 +185,15 @@ namespace PackVice
             }
 
             if (!string.IsNullOrEmpty(Error)) v.Notes.Add("The sandbox script reported: " + Error);
-            v.Outcome = v.Problems.Count == 0 ? SandboxOutcome.Passed : SandboxOutcome.Failed;
+            foreach (SandboxArpEntry e in ArpLeft)
+            {
+                string name = string.IsNullOrEmpty(e.DisplayName) ? e.KeyPath : e.DisplayName;
+                // The name of many apps has the version in it already.
+                if (!string.IsNullOrEmpty(e.DisplayName) && !string.IsNullOrEmpty(e.DisplayVersion) && e.DisplayName.IndexOf(e.DisplayVersion, StringComparison.OrdinalIgnoreCase) < 0) name += " " + e.DisplayVersion;
+                v.Warnings.Add("Left behind after the uninstall: " + name + ".");
+            }
+            if (v.Problems.Count > 0) v.Outcome = SandboxOutcome.Failed;
+            else v.Outcome = v.Warnings.Count > 0 ? SandboxOutcome.PassedWithWarnings : SandboxOutcome.Passed;
             return v;
         }
     }
@@ -201,6 +217,7 @@ namespace PackVice
                     case "arp-after": return "Reading the installed apps again";
                     case "uninstall": return "Uninstalling";
                     case "detect-uninstall": return "Checking the detection rule again";
+                    case "arp-after-uninstall": return "Looking for what the uninstall left behind";
                     case "logs": return "Collecting logs";
                     case "done": return "Done";
                 }
@@ -266,7 +283,19 @@ namespace PackVice
                 st.Detected = Flag(Json.Get(s, "detected"));
                 r.Steps.Add(st);
             }
-            foreach (object o in List(Json.Get(d, "arpNew")))
+            ReadEntries(Json.Get(d, "arpNew"), r.ArpNew);
+            ReadEntries(Json.Get(d, "arpLeft"), r.ArpLeft);
+            foreach (object o in List(Json.Get(d, "logs")))
+            {
+                string l = Json.Text(o);
+                if (!string.IsNullOrEmpty(l) && SafeRelative(l)) r.Logs.Add(l);
+            }
+            return r;
+        }
+
+        static void ReadEntries(object list, List<SandboxArpEntry> into)
+        {
+            foreach (object o in List(list))
             {
                 Dictionary<string, object> a = o as Dictionary<string, object>;
                 if (a == null) continue;
@@ -280,14 +309,8 @@ namespace PackVice
                 e.UninstallString = Json.Text(Json.Get(a, "uninstallString"));
                 e.QuietUninstallString = Json.Text(Json.Get(a, "quietUninstallString"));
                 e.ProductCode = Json.Text(Json.Get(a, "productCode"));
-                r.ArpNew.Add(e);
+                into.Add(e);
             }
-            foreach (object o in List(Json.Get(d, "logs")))
-            {
-                string l = Json.Text(o);
-                if (!string.IsNullOrEmpty(l) && SafeRelative(l)) r.Logs.Add(l);
-            }
-            return r;
         }
 
         // The live step from status.json, or null.

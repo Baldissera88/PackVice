@@ -37,7 +37,16 @@ namespace PackVice
 
         readonly Label verdict = new Label();
         readonly Label problemsText = new Label();
-        readonly ListView results = new ListView();
+        readonly Label entryHint = LocalUi.Muted("Select an entry to use it as the detection rule or uninstall command.");
+        readonly Button testAgain;
+        readonly TableLayoutPanel fixPanel = new TableLayoutPanel();
+        readonly Label fixText = new Label();
+        readonly ComboBox fixPick = new ComboBox();
+        readonly TextBox fixCommand = Ui.Text("");
+        readonly Label fixNote = LocalUi.Muted("");
+        Button fixTest;
+        Button fixUse;
+        List<UninstallChoice> fixChoices = new List<UninstallChoice>();
         readonly ListView arp = new ListView();
         readonly ListView logs = new ListView();
         readonly Button useRule;
@@ -103,58 +112,69 @@ namespace PackVice
             g.Full(rulesNote);
 
             g = stack.Section("Options");
-            g.Add("Memory (MB)", memory);
             Narrow(memory);
-            g.Add(null, networking);
-            g.Add(null, asSystem);
-            g.Add(null, bit32);
-            g.Add("Time limit per step (minutes)", timeout);
             Narrow(timeout);
-            g.Add(null, testUninstall);
-            g.Add(null, closeWhenDone);
+            g.Add("Limits", Ui.Row(LocalUi.Muted("Memory (MB)"), memory, LocalUi.Muted("Time limit per step (minutes)"), timeout));
+            TableLayoutPanel checks = new TableLayoutPanel();
+            checks.ColumnCount = 2;
+            checks.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            checks.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            checks.AutoSize = true;
+            checks.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            checks.Margin = new Padding(0);
+            CheckBox[] boxes = { networking, asSystem, bit32, testUninstall, closeWhenDone };
+            for (int i = 0; i < boxes.Length; i++)
+            {
+                boxes[i].AutoSize = true;
+                boxes[i].Margin = new Padding(0, 2, 12, 2);
+                checks.Controls.Add(boxes[i], i % 2, i / 2);
+            }
+            g.Add("Run", checks);
             g.Note("The package folder is shared with the sandbox read-only. PackVice never changes it. The defaults are in Settings.");
 
-            g = stack.Section("Progress");
+            g = stack.Section("Test");
             live.AutoSize = true;
             live.Tag = "muted";
             live.Text = "No test is running.";
             g.Full(live);
-            Setup(steps, 4, 120);
-            steps.Columns.Add("Step", Dpi.S(230));
-            steps.Columns.Add("State", Dpi.S(160));
-            steps.Columns.Add("Result", Dpi.S(220));
-            foreach (string n in StepNames) steps.Items.Add(new ListViewItem(new string[] { n, "Waiting", "" }));
-            g.Full(steps);
-
-            g = stack.Section("Report");
             verdict.AutoSize = true;
             verdict.Font = Fonts.UiSemibold;
-            verdict.Text = "No report yet.";
+            verdict.Visible = false;
             g.Full(verdict);
             problemsText.AutoSize = true;
-            problemsText.MaximumSize = new Size(Dpi.S(900), 0);
+            problemsText.MaximumSize = new Size(Dpi.S(1100), 0);
             problemsText.Visible = false;
             g.Full(problemsText);
-            Setup(results, 4, 120);
-            results.Columns.Add("Step", Dpi.S(230));
-            results.Columns.Add("Exit code", Dpi.S(80));
-            results.Columns.Add("Meaning", Dpi.S(380));
-            results.Columns.Add("Seconds", Dpi.S(70));
-            g.Full(results);
+            Setup(steps, 5, 4);
+            steps.Columns.Add("Step", Dpi.S(230));
+            steps.Columns.Add("State", Dpi.S(100));
+            steps.Columns.Add("Exit code", Dpi.S(80));
+            steps.Columns.Add("Meaning", Dpi.S(380));
+            steps.Columns.Add("Seconds", Dpi.S(70));
+            foreach (string n in StepNames) steps.Items.Add(new ListViewItem(new string[] { n, "Waiting", "", "", "" }));
+            g.Full(steps);
+            testAgain = Ui.Button("Test again", delegate { Start(); });
+            g.Full(Ui.Row(testAgain));
+
+            BuildFixPanel();
+            g.Full(fixPanel);
 
             g = stack.Section("New uninstall entries");
-            Setup(arp, 3, 100);
+            Setup(arp, 4, 2);
             arp.Columns.Add("Name", Dpi.S(220));
             arp.Columns.Add("Version", Dpi.S(90));
+            arp.Columns.Add("After the uninstall", Dpi.S(150));
             arp.Columns.Add("Key", Dpi.S(420));
             g.Full(arp);
+            entryHint.Margin = new Padding(0, 0, 0, 2);
+            g.Full(entryHint);
             useRule = Ui.Button("Use as detection rule", delegate { UseAsRule(); });
             useUninstall = Ui.Button("Use uninstall command", delegate { UseAsUninstall(); });
             handBack = Ui.Button("Hand the package back", delegate { HandBack(); });
             g.Full(Ui.Row(useRule, useUninstall, handBack));
 
             g = stack.Section("Logs");
-            Setup(logs, 1, 90);
+            Setup(logs, 1, 1);
             logs.Columns.Add("File", Dpi.S(640));
             logs.DoubleClick += delegate { OpenSelectedLog(); };
             g.Full(logs);
@@ -167,6 +187,8 @@ namespace PackVice
 
             arp.SelectedIndexChanged += delegate { UpdateButtons(); };
             logs.SelectedIndexChanged += delegate { UpdateButtons(); };
+            fixPanel.Visible = false;
+            testAgain.Visible = false;
             UpdateButtons();
             ShowRules();
         }
@@ -179,14 +201,57 @@ namespace PackVice
             n.Width = Dpi.S(120);
         }
 
-        static void Setup(ListView l, int columns, int height)
+        // A details list that fits its rows. Height is the number of rows it shows at least.
+        static void Setup(ListView l, int columns, int rows)
         {
             l.View = System.Windows.Forms.View.Details;
             l.FullRowSelect = true;
             l.HideSelection = false;
             l.MultiSelect = false;
-            l.Height = Dpi.S(height);
             l.Dock = DockStyle.Fill;
+            FitRows(l, rows);
+        }
+
+        // The list is as high as its rows, between the least and eight rows.
+        static void FitRows(ListView l, int least)
+        {
+            int n = Math.Max(least, Math.Min(8, l.Items.Count));
+            l.Height = ListKit.HeaderHeight + n * ListKit.RowHeight + Dpi.S(4);
+        }
+
+        void BuildFixPanel()
+        {
+            fixPanel.ColumnCount = 1;
+            fixPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            fixPanel.AutoSize = true;
+            fixPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            fixPanel.Dock = DockStyle.Top;
+            fixPanel.Margin = new Padding(0, Dpi.S(8), 0, 0);
+            Label head = new Label();
+            head.Text = "Fix the uninstall";
+            head.Font = Fonts.UiSemibold;
+            head.AutoSize = true;
+            head.Margin = new Padding(0, 0, 0, 2);
+            fixPanel.Controls.Add(head);
+            fixText.AutoSize = true;
+            fixText.MaximumSize = new Size(Dpi.S(1100), 0);
+            fixText.Margin = new Padding(0, 0, 0, 4);
+            fixPanel.Controls.Add(fixText);
+            fixPick.DropDownStyle = ComboBoxStyle.DropDownList;
+            fixPick.Dock = DockStyle.Fill;
+            fixPick.Margin = new Padding(0, 2, 0, 2);
+            fixPick.SelectedIndexChanged += delegate { ShowChoice(); };
+            fixPanel.Controls.Add(fixPick);
+            fixCommand.Dock = DockStyle.Fill;
+            fixCommand.Margin = new Padding(0, 2, 0, 2);
+            fixCommand.TextChanged += delegate { UpdateButtons(); };
+            fixPanel.Controls.Add(fixCommand);
+            fixNote.AutoSize = true;
+            fixNote.MaximumSize = new Size(Dpi.S(1100), 0);
+            fixPanel.Controls.Add(fixNote);
+            fixTest = Ui.Button("Test again with this uninstall command", delegate { TestWithFix(); });
+            fixUse = Ui.Button("Use it in the package", delegate { UseFix(); });
+            fixPanel.Controls.Add(Ui.Row(fixTest, fixUse));
         }
 
         // --- the package ---
@@ -355,6 +420,7 @@ namespace PackVice
             watch.Progress += delegate (SandboxLive l) { OnUi(delegate { ShowLive(l); }); };
             watch.Finished += delegate (SandboxReport rep) { OnUi(delegate { Finish(rep); }); };
             watch.Start();
+            UpdateButtons();
             Log("Windows Sandbox started. Results: " + r.ResultsFolder);
         }
 
@@ -376,7 +442,7 @@ namespace PackVice
             for (int i = 0; i < steps.Items.Count; i++)
             {
                 steps.Items[i].SubItems[1].Text = i >= 2 && !withUninstall ? "Skipped" : "Waiting";
-                steps.Items[i].SubItems[2].Text = "";
+                for (int c = 2; c < steps.Columns.Count; c++) steps.Items[i].SubItems[c].Text = "";
             }
         }
 
@@ -389,6 +455,7 @@ namespace PackVice
                 case "arp-after": return 2;
                 case "uninstall": return 2;
                 case "detect-uninstall": return 3;
+                case "arp-after-uninstall": return 4;
                 case "logs":
                 case "done": return 4;
             }
@@ -413,7 +480,7 @@ namespace PackVice
             start.Enabled = true;
             SandboxVerdict v = rep.Verdict(pkg != null ? pkg.ReturnCodes : null);
             ShowReport(rep, v);
-            Usage.Count(v.Outcome == SandboxOutcome.Passed ? UsageCounters.SandboxPassed : UsageCounters.SandboxFailed);
+            Usage.Count(v.IsPass ? UsageCounters.SandboxPassed : UsageCounters.SandboxFailed);
             string text = "Sandbox test: " + v.Headline.ToLowerInvariant() + ".";
             Log(text);
             if (Host != null) Host.Note(text);
@@ -421,31 +488,43 @@ namespace PackVice
 
         void ClearReport()
         {
-            verdict.Text = "The test is running.";
+            verdict.Visible = false;
             problemsText.Visible = false;
-            results.Items.Clear();
+            fixPanel.Visible = false;
+            testAgain.Visible = false;
             arp.Items.Clear();
             logs.Items.Clear();
+            FitRows(arp, 2);
+            FitRows(logs, 1);
             UpdateButtons();
         }
 
         void ShowReport(SandboxReport rep, SandboxVerdict v)
         {
             verdict.Text = v.Headline;
+            verdict.Visible = true;
             Theme t = Theme;
-            if (t != null) verdict.ForeColor = v.Outcome == SandboxOutcome.Passed ? t.Text : t.WarnFg;
+            if (t != null) verdict.ForeColor = v.Outcome == SandboxOutcome.Passed ? t.OkFg : v.Outcome == SandboxOutcome.PassedWithWarnings ? t.WarnFg : t.ErrFg;
             StringBuilder sb = new StringBuilder();
             foreach (string p in v.Problems) sb.Append(p).Append("\r\n");
+            foreach (string w in v.Warnings) sb.Append(w).Append("\r\n");
             foreach (string n in v.Notes) sb.Append(n).Append("\r\n");
             problemsText.Text = sb.ToString().TrimEnd();
             problemsText.Visible = sb.Length > 0;
-            results.Items.Clear();
+            // One list: while the test runs it shows the progress, and when it ends the same rows hold the result.
             List<ReturnCode> codes = pkg != null ? pkg.ReturnCodes : null;
             string[] names = { "install", "detect-install", "uninstall", "detect-uninstall" };
-            for (int i = 0; i < names.Length; i++)
+            bool uninstallRan = rep.Step("uninstall") != null;
+            for (int i = 0; i < names.Length && i < steps.Items.Count; i++)
             {
                 SandboxStep s = rep.Step(names[i]);
-                if (s == null) continue;
+                ListViewItem row = steps.Items[i];
+                if (s == null)
+                {
+                    row.SubItems[1].Text = i >= 2 && !uninstallRan ? "Skipped" : "Not run";
+                    for (int c = 2; c < steps.Columns.Count; c++) row.SubItems[c].Text = "";
+                    continue;
+                }
                 string code = "", meaning;
                 if (s.IsDetect) meaning = s.Detected == true ? "Detected" : "Not detected";
                 else if (s.TimedOut) meaning = "Stopped after the time limit";
@@ -456,17 +535,18 @@ namespace PackVice
                 }
                 else meaning = "No exit code";
                 if (s.IsDetect && s.ExitCode.HasValue) code = s.ExitCode.Value.ToString(CultureInfo.InvariantCulture);
-                results.Items.Add(new ListViewItem(new string[] { StepNames[i], code, meaning, s.Seconds > 0 ? s.Seconds.ToString("0", CultureInfo.InvariantCulture) : "" }));
-                if (i < steps.Items.Count)
-                {
-                    steps.Items[i].SubItems[1].Text = "Done";
-                    steps.Items[i].SubItems[2].Text = meaning;
-                }
+                row.SubItems[1].Text = "Done";
+                row.SubItems[2].Text = code;
+                row.SubItems[3].Text = meaning;
+                row.SubItems[4].Text = s.Seconds > 0 ? s.Seconds.ToString("0", CultureInfo.InvariantCulture) : "";
             }
             arp.Items.Clear();
             foreach (SandboxArpEntry e in rep.ArpNew)
             {
-                ListViewItem it = new ListViewItem(new string[] { e.DisplayName ?? "", e.DisplayVersion ?? "", e.KeyPath });
+                bool left = rep.ArpLeft.Exists(delegate (SandboxArpEntry x) { return x.KeyPath == e.KeyPath && x.View32 == e.View32; });
+                string after = !uninstallRan ? "" : left ? "Left behind" : "Removed";
+                ListViewItem it = new ListViewItem(new string[] { e.DisplayName ?? "", e.DisplayVersion ?? "", after, e.KeyPath });
+                if (left && t != null) it.ForeColor = t.WarnFg;
                 it.Tag = e;
                 arp.Items.Add(it);
             }
@@ -477,8 +557,86 @@ namespace PackVice
                 it.Tag = l;
                 logs.Items.Add(it);
             }
+            FitRows(arp, 2);
+            FitRows(logs, 1);
             live.Text = rep.Done ? "The test is done." : "The test did not finish.";
+            testAgain.Visible = true;
+            ShowFix(rep, uninstallRan);
             UpdateButtons();
+        }
+
+        // --- the fix for the uninstall ---
+
+        void ShowFix(SandboxReport rep, bool uninstallRan)
+        {
+            if (!SandboxFix.Needed(rep, uninstallRan)) { fixPanel.Visible = false; return; }
+            fixChoices = SandboxFix.Choices(rep, uninstallRan);
+            fixPick.Items.Clear();
+            foreach (UninstallChoice c in fixChoices) fixPick.Items.Add(c.Label);
+            fixPick.Visible = fixChoices.Count > 1;
+            if (rep.ArpLeft.Count > 0)
+            {
+                List<string> names = new List<string>();
+                foreach (SandboxArpEntry e in rep.ArpLeft) names.Add(string.IsNullOrEmpty(e.DisplayName) ? e.KeyPath : e.DisplayName);
+                fixText.Text = "The uninstall left " + string.Join(", ", names.ToArray()) + " behind. This is a silent uninstall command for it. Change it if you need to, then test again.";
+            }
+            else fixText.Text = "The package has no uninstall command. This is a silent uninstall command from the new uninstall entries. Change it if you need to, then test again.";
+            if (fixChoices.Count > 0) fixPick.SelectedIndex = 0;
+            else
+            {
+                fixCommand.Text = "";
+                fixNote.Text = "PackVice could not make a silent uninstall command from these entries. Write one, or use a script.";
+            }
+            fixPanel.Visible = true;
+        }
+
+        void ShowChoice()
+        {
+            int i = fixPick.SelectedIndex;
+            if (i < 0 || i >= fixChoices.Count) return;
+            fixCommand.Text = fixChoices[i].Command;
+            fixNote.Text = (fixChoices[i].Note ?? "") + " Guessed from the uninstall entry. Test it.";
+            UpdateButtons();
+        }
+
+        // The uninstall command for the test: the command of the package first, then the one for what it leaves behind.
+        string FixedCommand(bool forPackage)
+        {
+            string fixIt = fixCommand.Text.Trim();
+            string current = uninstall.Text.Trim();
+            if (report != null && report.ArpLeft.Count == 0) return fixIt;
+            // A wrapped MSI runs this command itself when it is removed, so it stands alone there.
+            if (forPackage && from == PageIds.BuildMsi) return fixIt;
+            return SandboxFix.Chain(current, fixIt);
+        }
+
+        void TestWithFix()
+        {
+            string cmd = FixedCommand(false);
+            if (cmd.Length == 0) return;
+            uninstall.Text = cmd;
+            testUninstall.Checked = true;
+            Log("Testing again with the uninstall command: " + cmd);
+            Start();
+        }
+
+        void UseFix()
+        {
+            if (pkg == null) return;
+            string cmd = FixedCommand(true);
+            if (cmd.Length == 0) return;
+            uninstall.Text = cmd;
+            pkg.UninstallCommand = cmd;
+            Log("The uninstall command of the package is now: " + cmd);
+            if (from == null)
+            {
+                if (Host != null) Host.Note("The uninstall command is updated.");
+                return;
+            }
+            AppPackage p = BuildPackage().Clone();
+            p.UninstallCommand = cmd;
+            string action = from == PageIds.BuildMsi ? HandoffActions.UninstallUpdate : HandoffActions.Prefill;
+            if (!Go(from, Handoff.ForPackage(action, p))) Log("That page is not available in this build.");
         }
 
         // --- report actions ---
@@ -488,6 +646,11 @@ namespace PackVice
             bool entry = arp.SelectedItems.Count > 0;
             useRule.Enabled = entry && pkg != null;
             useUninstall.Enabled = entry && pkg != null;
+            entryHint.Visible = !entry;
+            bool cmd = fixCommand.Text.Trim().Length > 0;
+            fixTest.Enabled = cmd && (watch == null || watch.IsFinished);
+            fixUse.Enabled = cmd && pkg != null;
+            testAgain.Enabled = watch == null || watch.IsFinished;
             handBack.Visible = from != null;
             handBack.Enabled = pkg != null;
             if (from != null)
@@ -577,8 +740,11 @@ namespace PackVice
             return l;
         }
 
+        // --select report (the default): the wrapper that left an entry behind, with the fix. clean: a test that passed.
+        // entry: the same report with an entry selected. running: a test in progress.
         public override void Shot(ShotRequest r)
         {
+            string sel = r == null ? null : r.Select;
             AppPackage p = new AppPackage();
             p.Name = "Example Notes";
             p.SourceFolder = @"C:\Packages\Example Notes";
@@ -590,30 +756,70 @@ namespace PackVice
             h.From = PageIds.IntunePackage;
             Receive(h);
             ShowStatus(SandboxStatus.Ready);
+            if (sel == "running")
+            {
+                ResetSteps(true);
+                steps.Items[0].SubItems[1].Text = "Done";
+                steps.Items[0].SubItems[2].Text = "0";
+                steps.Items[0].SubItems[3].Text = "success";
+                steps.Items[0].SubItems[4].Text = "38";
+                steps.Items[1].SubItems[1].Text = "Running";
+                live.Text = "Checking the detection rule...";
+                return;
+            }
             SandboxReport rep = new SandboxReport();
             rep.Valid = true;
             rep.Done = true;
             rep.Steps.Add(DemoStep("install", 0, 38));
-            SandboxStep di = new SandboxStep();
-            di.Name = "detect-install";
-            di.Detected = false;
-            di.ExitCode = 1;
-            rep.Steps.Add(di);
+            rep.Steps.Add(DemoDetect("detect-install", true));
             rep.Steps.Add(DemoStep("uninstall", 0, 21));
-            SandboxStep du = new SandboxStep();
-            du.Name = "detect-uninstall";
-            du.Detected = false;
-            du.ExitCode = 1;
-            rep.Steps.Add(du);
-            SandboxArpEntry e = new SandboxArpEntry();
-            e.DisplayName = "Example Notes";
-            e.DisplayVersion = "4.2.0";
-            e.KeyPath = @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{0B5E6C02-1D4A-4F6B-8C7E-3A9D2F1E5B70}";
-            e.ProductCode = "{0B5E6C02-1D4A-4F6B-8C7E-3A9D2F1E5B70}";
-            rep.ArpNew.Add(e);
+            rep.Steps.Add(DemoDetect("detect-uninstall", false));
+            SandboxArpEntry wrapper = DemoEntry("Example Notes", "4.2.0", "{0B5E6C02-1D4A-4F6B-8C7E-3A9D2F1E5B70}", "{0B5E6C02-1D4A-4F6B-8C7E-3A9D2F1E5B70}", "MsiExec.exe /X{0B5E6C02-1D4A-4F6B-8C7E-3A9D2F1E5B70}");
+            SandboxArpEntry inner = DemoEntry("Example Notes 4.2", "4.2", "Example Notes", null, "\"C:\\Program Files\\Example Notes\\Uninstall.exe\"");
+            rep.ArpNew.Add(wrapper);
+            rep.ArpNew.Add(inner);
+            if (sel != "clean") rep.ArpLeft.Add(inner);
+            else rep.ArpNew.Remove(inner);
             rep.Logs.Add(@"logs\install-msi.log");
+            rep.Logs.Add(@"logs\uninstall-msi.log");
             report = rep;
             ShowReport(rep, rep.Verdict(p.ReturnCodes));
+            if (sel == "entry" && arp.Items.Count > 0) arp.Items[arp.Items.Count - 1].Selected = true;
+            // The picture shows the report, not the form above it. --select top keeps the form.
+            if (sel != "top") ScrollToReport();
+        }
+
+        void ScrollToReport()
+        {
+            try
+            {
+                cards.PerformLayout();
+                Body.PerformLayout();
+                Body.ScrollControlIntoView(arp);
+                Body.AutoScrollPosition = new Point(0, Math.Max(0, live.Parent.Parent.Top - Dpi.S(30)));
+            }
+            catch (Exception) { }
+        }
+
+        static SandboxArpEntry DemoEntry(string name, string version, string key, string code, string uninstallString)
+        {
+            SandboxArpEntry e = new SandboxArpEntry();
+            e.DisplayName = name;
+            e.DisplayVersion = version;
+            e.Publisher = "Example Software";
+            e.KeyPath = @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\" + key;
+            e.ProductCode = code;
+            e.UninstallString = uninstallString;
+            return e;
+        }
+
+        static SandboxStep DemoDetect(string name, bool found)
+        {
+            SandboxStep s = new SandboxStep();
+            s.Name = name;
+            s.Detected = found;
+            s.ExitCode = found ? 0 : 1;
+            return s;
         }
 
         static SandboxStep DemoStep(string name, int code, int seconds)

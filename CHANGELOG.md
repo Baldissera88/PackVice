@@ -6,11 +6,37 @@ All versions of PackVice, newest first.
 
 | Version | Highlights | Upgrade |
 |---|---|---|
-| **3.0.1** (latest) | Wrap EXE in MSI no longer repeats the setup file in the install command, and Test in Sandbox reports a step that stops without a result at once | Run the 3.0.1 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build |
+| **3.0.2** (latest) | Easier to read in the dark themes, a shorter Test in Sandbox page, and the sandbox now finds what an uninstall leaves behind and helps you fix the uninstall command | Run the 3.0.2 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build |
+| 3.0.1 | Wrap EXE in MSI no longer repeats the setup file in the install command, and Test in Sandbox reports a step that stops without a result at once | |
 | 3.0.0 | Publish to Intune, Test in Sandbox, Installed apps, Winget lookup, Compare and check for MSI files, PSADT packages and an app library, in the new Vice layout with a sidebar, six themes and a command palette | |
 | 0.0.2 | First public preview: Analyze, MSI editor with MST transforms, Build MSI, Script to EXE / MSI, EXE version and icon, Intune package, Sign | |
 
 ![PackVice Home in the Vice theme](docs/images/home.png)
+
+## PackVice 3.0.2
+
+16 December 2026.
+
+| | |
+|---|---|
+| Product code | `{ED793713-952F-4FCF-AC33-2632D16FB7EF}` |
+| Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (unchanged) |
+| Files | `PackVice.msi`, `PackVice.exe`, `SHA256SUMS.txt` |
+
+### Changed in 3.0.2
+
+- **Lists and tables** in every page and theme now have a header in the colour of the theme all the way to the right. The white block after the last column is gone. The last column fills the width, the other columns share it, and the rows are taller with more room around the text.
+- **Disabled buttons** are easy to read now: muted text and a clear border in every theme.
+- **Test in Sandbox** is shorter. One list shows the steps while the test runs and becomes the report when it ends, with the exit code, the meaning and the seconds. The options are on two lines, and the new uninstall entries and the logs follow directly. A hint under the entries says what to do, and the two buttons turn on when you select an entry. **Test again** runs the same test again.
+- **Test in Sandbox** reads the uninstall entries a third time after the uninstall. Entries that the install added and the uninstall did not remove are listed as **Left behind after the uninstall**, and the verdict is **Passed with warnings**. A wrapper that installs another setup is the usual cause, for example an MSI that runs `setup.exe /S` and removes only its own entry. **Passed** now means the uninstall left nothing of the install behind.
+- **Fix the uninstall** shows in the report when something is left behind or the package has no uninstall command. It makes a silent uninstall command from the new entry (the quiet uninstall string, the product code of an MSI, or the uninstall string made silent). You can edit it, then **Test again with this uninstall command**, or **Use it in the package**, which hands it back to the page the package came from. For Build MSI the MSI must be built again, and the page says so.
+- **Build MSI** has **Find the uninstall command** next to the uninstall command of a wrapped EXE. It installs the setup EXE once in Windows Sandbox, reads the new uninstall entries and fills in the silent uninstall of the main one, with a choice when there are several. When the installer type is known (Inno Setup, NSIS, WiX Burn, Advanced Installer), a first guess is filled in at once and marked as a guess.
+
+### Fixed in 3.0.2
+
+- Header strips of lists were white in the dark themes after the last column, and columns were narrow with most of the width empty.
+- Buttons that were turned off were almost invisible in the dark themes.
+- Test in Sandbox said **Passed** when the uninstall removed the MSI but left the app that the MSI installed.
 
 ## PackVice 3.0.1
 
@@ -119,16 +145,17 @@ PackVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs o
 
 | Package | How to upgrade from an earlier version |
 |---|---|
-| PackVice.msi | Run the 3.0.1 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build in place, with no uninstall needed |
+| PackVice.msi | Run the 3.0.2 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build in place, with no uninstall needed |
 | PackVice.exe (portable) | Use the new PackVice.exe. Your settings stay |
 
 | MSI setting | Value |
 |---|---|
 | Install command | `msiexec /i PackVice.msi /qn` |
-| Uninstall command | `msiexec /x {2C82D528-74D3-4860-B806-B93E777E9A3A} /qn` |
+| Uninstall command | `msiexec /x {ED793713-952F-4FCF-AC33-2632D16FB7EF} /qn` |
+| Product code (3.0.2) | `{ED793713-952F-4FCF-AC33-2632D16FB7EF}` |
 | Product code (3.0.1) | `{2C82D528-74D3-4860-B806-B93E777E9A3A}` |
 | Product code (3.0.0) | `{255F8BB8-0644-442D-87C2-D17B1E80B15F}` |
 | Product code (0.0.2) | `{BD186A9A-6FF3-45B9-8012-CDE80918EB50}` |
 | Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (the same for every version) |
 
-In Intune or Configuration Manager, add 3.0.1 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.
+In Intune or Configuration Manager, add 3.0.2 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.

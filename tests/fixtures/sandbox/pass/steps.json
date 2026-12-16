@@ -1,5 +1,5 @@
 ﻿{
-    "version":  1,
+    "version":  2,
     "steps":  [
         {
             "name":  "install",
@@ -48,6 +48,7 @@
             "productCode":  "{6F1C2A40-5B7D-4E19-9A3C-0D8E1F2B3C4D}"
         }
     ],
+    "arpLeft":  [],
     "logs":  [
         "logs\\install-msi.log"
     ],

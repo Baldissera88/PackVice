@@ -25,6 +25,7 @@ namespace PackVice.Tests
             PrepareChecks();
             ReadPass();
             ReadFailures();
+            DiscoverAndFix();
             ReadEdges();
             VerdictWithCodes();
             Meanings();
@@ -245,7 +246,7 @@ namespace PackVice.Tests
             SandboxOptions o = Options();
             string run = SandboxScripts.Run(o);
             T.Check(run.Contains("'install'") && run.Contains("'detect-install'") && run.Contains("'uninstall'") && run.Contains("'detect-uninstall'"), "script: run has all four steps");
-            T.Check(run.Contains("arp-before.json") && run.Contains("arp-after.json") && run.Contains("steps.json") && run.Contains("done.flag") && run.Contains("status.json"), "script: run writes the result files");
+            T.Check(run.Contains("arp-before.json") && run.Contains("arp-after.json") && run.Contains("arp-after-uninstall.json") && run.Contains("arpLeft") && run.Contains("steps.json") && run.Contains("done.flag") && run.Contains("status.json"), "script: run writes the result files");
             T.Check(run.Contains("Register-ScheduledTask") && run.Contains("New-ScheduledTaskPrincipal -UserId 'SYSTEM'"), "script: run uses a SYSTEM scheduled task");
             T.Check(run.Contains("Copy-Item -Path (Join-Path $root 'Package\\*') -Destination $work"), "script: run works on a copy of the package");
             T.Check(run.Contains("ConvertTo-Json -InputObject $Value -Depth 5"), "script: JSON is written with -Depth 5");
@@ -347,7 +348,8 @@ namespace PackVice.Tests
         {
             SandboxReport r = SandboxResults.Read(Fx("pass"));
             T.Check(r.Valid && r.Done, "read: valid and done");
-            T.Equal(1, r.Version, "read: version");
+            T.Equal(2, r.Version, "read: version");
+            T.Equal(0, r.ArpLeft.Count, "read: nothing left behind");
             T.Equal(4, r.Steps.Count, "read: four steps");
             SandboxStep install = r.Step("install");
             T.Equal(0, install.ExitCode, "read: install exit code");
@@ -372,6 +374,77 @@ namespace PackVice.Tests
             T.Check(live != null && live.Step == "done" && live.State == "done" && live.Utc.HasValue, "status: read from a file with a byte order mark");
             T.Equal("Done", live.Text, "status: text");
             T.Check(SandboxResults.IsDone(Fx("pass")), "done: flag found");
+        }
+
+        static void DiscoverAndFix()
+        {
+            SandboxOptions o = Options();
+            o.Discover = true;
+            o.Package.Detection.Clear();
+            T.Check(SandboxScripts.Detect(o) != null, "discover: a package without rules still gets a detect script");
+            string run = SandboxScripts.Run(o);
+            T.Check(run.Contains("Invoke-Step 'install'") && run.Contains("arp-after.json"), "discover: installs and reads the entries");
+            T.Check(!run.Contains("Invoke-Step 'detect-install'") && !run.Contains("Invoke-Step 'uninstall'") && !run.Contains("Invoke-Step 'detect-uninstall'") && !run.Contains("arp-after-uninstall"), "discover: no detection and no uninstall");
+            Dictionary<string, object> d = Json.Parse(SandboxScripts.Config(o)) as Dictionary<string, object>;
+            T.Equal("true", Json.Text(d["discover"]), "discover: config says so");
+            T.Equal("false", Json.Text(d["testUninstall"]), "discover: no uninstall in the config");
+            d = Json.Parse(SandboxScripts.Config(Options())) as Dictionary<string, object>;
+            T.Equal("false", Json.Text(d["discover"]), "config: discover is off by default");
+            string normal = SandboxScripts.Run(Options());
+            T.Check(normal.Contains("Invoke-Step 'detect-install'") && normal.Contains("arp-after-uninstall.json") && normal.Contains("$arpLeft"), "script: the normal run keeps all steps and finds what is left behind");
+            T.Check(normal.IndexOf("Invoke-Step 'install'", StringComparison.Ordinal) < normal.IndexOf("Invoke-Step 'detect-install'", StringComparison.Ordinal)
+                && normal.IndexOf("'arp-after.json'", StringComparison.Ordinal) > normal.IndexOf("Invoke-Step 'detect-install'", StringComparison.Ordinal), "script: steps keep their order");
+
+            SandboxReport left = SandboxResults.Read(Fx("left-behind"));
+            List<UninstallChoice> c = SandboxFix.Choices(left, true);
+            T.Equal(1, c.Count, "fix: one choice for the entry that stays");
+            T.Equal("Contoso Archiver 26.06", c[0].Entry.DisplayName, "fix: the entry that stays");
+            T.Equal("\"C:\\Program Files\\Contoso Archiver\\Uninstall.exe\" /S", c[0].Command, "fix: NSIS uninstall made silent");
+            T.Check(c[0].Note != null && c[0].Note.Contains("NSIS"), "fix: says how");
+            T.Check(SandboxFix.Needed(left, true), "fix: needed when an entry stays");
+            T.Check(!SandboxFix.Needed(SandboxResults.Read(Fx("pass")), true), "fix: not needed after a clean pass");
+            SandboxReport pass = SandboxResults.Read(Fx("pass"));
+            T.Check(SandboxFix.Needed(pass, false), "fix: needed when the package has no uninstall command");
+            c = SandboxFix.Choices(pass, false);
+            T.Equal(1, c.Count, "fix: no uninstall command offers the new entries");
+            T.Equal("msiexec /x {6F1C2A40-5B7D-4E19-9A3C-0D8E1F2B3C4D} /qn /norestart", c[0].Command, "fix: an MSI entry is removed by its product code");
+            T.Equal(0, SandboxFix.Choices(pass, true).Count, "fix: nothing to offer when the uninstall is clean");
+            T.Check(!SandboxFix.Needed(SandboxResults.Read(Fx("fail-install")), false), "fix: no fix when the install did not run");
+            T.Check(!SandboxFix.Needed(null, false), "fix: no report, no fix");
+
+            T.Equal("\"C:\\Program Files\\Example Notes\\unins000.exe\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART", SandboxFix.GuessForInstaller("Inno Setup", "setup.exe", "Example Notes"), "guess: Inno Setup");
+            T.Equal("\"C:\\Program Files\\Example Notes\\Uninstall.exe\" /S", SandboxFix.GuessForInstaller("NSIS (Nullsoft)", "setup.exe", " Example Notes "), "guess: NSIS");
+            T.Equal(null, SandboxFix.GuessForInstaller("Inno Setup", "setup.exe", ""), "guess: no product name, no guess");
+            T.Equal("\"[INSTALLDIR]setup.exe\" /uninstall /quiet /norestart", SandboxFix.GuessForInstaller("WiX Burn bundle", "setup.exe", null), "guess: WiX Burn");
+            T.Equal("\"[INSTALLDIR]setup.exe\" /x /exenoui /qn", SandboxFix.GuessForInstaller("Advanced Installer", "setup.exe", null), "guess: Advanced Installer");
+            T.Equal(null, SandboxFix.GuessForInstaller("Unknown", "setup.exe", "Example Notes"), "guess: unknown type");
+            T.Equal("a /S", SandboxFix.Chain(null, "a /S"), "chain: no current command");
+            T.Equal("msiexec /x {1} /qn & b /S", SandboxFix.Chain("msiexec /x {1} /qn", "b /S"), "chain: current command first");
+            T.Equal("msiexec /x {1} /qn & b /S", SandboxFix.Chain("msiexec /x {1} /qn & b /S", "b /S"), "chain: not added twice");
+            T.Equal("msiexec /x {1} /qn", SandboxFix.Chain("msiexec /x {1} /qn", ""), "chain: nothing to add");
+            string chained = SandboxScripts.PrepareCommand("msiexec /x {1} /qn & \"C:\\App\\Uninstall.exe\" /S", "uninstall-msi.log");
+            T.Check(chained.StartsWith("msiexec /x {1} /qn /l*v ") && chained.EndsWith(" & \"C:\\App\\Uninstall.exe\" /S"), "chain: the msiexec log switch stays on the msiexec command");
+
+            SandboxReport two = new SandboxReport();
+            two.Valid = true;
+            SandboxArpEntry rt = new SandboxArpEntry();
+            rt.KeyPath = @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Example Runtime";
+            rt.DisplayName = "Example Runtime";
+            rt.UninstallString = "\"C:\\Program Files\\Example Runtime\\unins000.exe\"";
+            SandboxArpEntry app = new SandboxArpEntry();
+            app.KeyPath = @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Example App_is1";
+            app.DisplayName = "Example App";
+            app.DisplayVersion = "2.1";
+            app.Publisher = "Example Software";
+            app.UninstallString = "\"C:\\Program Files\\Example App\\unins000.exe\"";
+            two.ArpNew.Add(rt);
+            two.ArpNew.Add(app);
+            c = SandboxFix.Choices(two, false);
+            T.Equal(2, c.Count, "fix: both entries are offered");
+            T.Equal("Example App 2.1", c[0].Label, "fix: the app comes before its runtime");
+            T.Equal("\"C:\\Program Files\\Example App\\unins000.exe\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART", c[0].Command, "fix: Inno uninstall made silent");
+            app.UninstallString = null;
+            T.Equal(1, SandboxFix.Choices(two, false).Count, "fix: an entry without an uninstall string is left out");
         }
 
         static void ReadFailures()
@@ -399,6 +472,22 @@ namespace PackVice.Tests
             v = SandboxResults.Read(Fx("no-uninstall")).Verdict(null);
             T.Equal(SandboxOutcome.Passed, v.Outcome, "no-uninstall: passes");
             T.Check(v.Notes.Count == 1 && v.Notes[0].Contains("uninstall was not tested"), "no-uninstall: notes it");
+
+            SandboxReport left = SandboxResults.Read(Fx("left-behind"));
+            T.Equal(2, left.ArpNew.Count, "left-behind: two new entries");
+            T.Equal(1, left.ArpLeft.Count, "left-behind: one stays");
+            T.Equal("Contoso Archiver 26.06", left.ArpLeft[0].DisplayName, "left-behind: the entry of the inner setup stays");
+            v = left.Verdict(null);
+            T.Equal(SandboxOutcome.PassedWithWarnings, v.Outcome, "left-behind: passed with warnings");
+            T.Equal("Passed with warnings", v.Headline, "left-behind: headline");
+            T.Equal(0, v.Problems.Count, "left-behind: no problem");
+            T.Equal(1, v.Warnings.Count, "left-behind: one warning");
+            T.Check(v.Warnings[0].Contains("Left behind after the uninstall") && v.Warnings[0].Contains("Contoso Archiver 26.06"), "left-behind: the warning names the entry");
+            T.Check(v.IsPass, "left-behind: counts as a pass");
+            T.Equal(0, SandboxResults.Read(Fx("pass")).Verdict(null).Warnings.Count, "pass: no warnings");
+            left.Steps.Find(delegate (SandboxStep st) { return st.Name == "uninstall"; }).ExitCode = 1605;
+            T.Equal(SandboxOutcome.Failed, left.Verdict(null).Outcome, "left-behind: a failed uninstall still fails");
+            T.Equal("Looking for what the uninstall left behind", new SandboxLive { Step = "arp-after-uninstall" }.Text, "status: text for the third snapshot");
 
             v = SandboxResults.Read(Fx("script-error")).Verdict(null);
             T.Equal(SandboxOutcome.Failed, v.Outcome, "script-error: failed");

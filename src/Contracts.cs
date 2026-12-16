@@ -55,6 +55,7 @@ namespace PackVice
         public const string Prefill = "prefill";                 // fill the page from Package
         public const string Compare = "compare";                 // MSI compare: Paths[0] and Paths[1]
         public const string Check = "check";                     // MSI compare page: run the checks on Path
+        public const string UninstallUpdate = "uninstall-update"; // Build MSI: only the uninstall command of Package changes, build the MSI again
         public const string Test = "test";                       // Sandbox: test Package
         public const string SaveToLibrary = "save-to-library";   // Library: save Package as a new app or a new version
         public const string NewVersion = "new-version";          // Library: start a new version of Package.LibraryAppId

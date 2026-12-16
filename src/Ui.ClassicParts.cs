@@ -215,35 +215,7 @@ namespace PackVice
         public static void ThemedList(ListView lv, Func<Theme> theme)
         {
             lv.Tag = "themed";
-            lv.OwnerDraw = true;
-            lv.DrawColumnHeader += delegate (object s, DrawListViewColumnHeaderEventArgs e)
-            {
-                Theme t = theme();
-                using (SolidBrush br = new SolidBrush(t.Header)) e.Graphics.FillRectangle(br, e.Bounds);
-                using (Pen p = new Pen(t.Divider)) e.Graphics.DrawLine(p, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1);
-                Draw.Text(e.Graphics, e.Header.Text, Fonts.UiSemibold, new Rectangle(e.Bounds.X + Dpi.S(6), e.Bounds.Y, Math.Max(0, e.Bounds.Width - Dpi.S(8)), e.Bounds.Height), t.Text2, Draw.Line);
-            };
-            lv.DrawItem += delegate (object s, DrawListViewItemEventArgs e) { e.DrawDefault = false; };
-            // The last column takes the width that is left, so the header has no gap.
-            EventHandler fit = delegate
-            {
-                if (lv.Columns.Count == 0 || lv.ClientSize.Width <= 0) return;
-                int used = 0;
-                for (int i = 0; i < lv.Columns.Count - 1; i++) used += lv.Columns[i].Width;
-                int rest = lv.ClientSize.Width - used;
-                if (rest > Dpi.S(60) && lv.Columns[lv.Columns.Count - 1].Width != rest) lv.Columns[lv.Columns.Count - 1].Width = rest;
-                lv.Invalidate();
-            };
-            lv.SizeChanged += fit;
-            lv.HandleCreated += fit;
-            lv.DrawSubItem += delegate (object s, DrawListViewSubItemEventArgs e)
-            {
-                Theme t = theme();
-                bool sel = e.Item.Selected;
-                using (SolidBrush br = new SolidBrush(sel ? t.AccentSoft : t.Card)) e.Graphics.FillRectangle(br, e.Bounds);
-                Color fore = e.Item.ForeColor.IsEmpty || e.Item.ForeColor == SystemColors.WindowText ? t.Text : e.Item.ForeColor;
-                Draw.Text(e.Graphics, e.SubItem.Text, Fonts.Ui, new Rectangle(e.Bounds.X + Dpi.S(6), e.Bounds.Y, Math.Max(0, e.Bounds.Width - Dpi.S(8)), e.Bounds.Height), fore, Draw.Line | TextFormatFlags.EndEllipsis);
-            };
+            ListKit.Attach(lv);
         }
 
         // The page text of a path for logs and notes.

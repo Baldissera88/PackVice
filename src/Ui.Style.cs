@@ -178,8 +178,33 @@ namespace PackVice
             return true;
         }
 
+        // The standard disabled look of a flat button is too faint on a dark page. A disabled button is painted again
+        // with muted text and a clear border.
+        static void DisabledLook(Button b)
+        {
+            object o;
+            if (hooked.TryGetValue(b, out o) && o == (object)DisabledMark) return;
+            if (!hooked.TryGetValue(b, out o)) hooked.Add(b, DisabledMark);
+            b.Paint += delegate (object s, PaintEventArgs e)
+            {
+                if (b.Enabled) return;
+                Theme t = Current ?? Theme.Light();
+                bool primary = (b.Tag as string) == "primary";
+                Color back = primary ? Theme.Mix(t.Accent, t.Bg, 0.7f) : t.CardAlt;
+                Color line = Theme.Mix(t.Text, back, 0.6f);
+                Color fore = Theme.Mix(t.Text, back, 0.35f);
+                Rectangle r = b.ClientRectangle;
+                using (SolidBrush br = new SolidBrush(back)) e.Graphics.FillRectangle(br, r);
+                using (Pen p = new Pen(line)) e.Graphics.DrawRectangle(p, 0, 0, r.Width - 1, r.Height - 1);
+                TextRenderer.DrawText(e.Graphics, b.Text, b.Font, r, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            };
+        }
+
+        static readonly object DisabledMark = new object();
+
         static void StyleButton(Button b, Theme t)
         {
+            DisabledLook(b);
             bool primary = (b.Tag as string) == "primary";
             b.UseVisualStyleBackColor = false;
             b.FlatStyle = FlatStyle.Flat;
@@ -225,9 +250,12 @@ namespace PackVice
             cell.SelectionForeColor = t.Text;
             cell.Font = g.Font;
             g.DefaultCellStyle = cell;
+            ListKit.PadCells(cell);
+            ListKit.PadCells(head);
             DataGridViewCellStyle alt = new DataGridViewCellStyle(cell);
             alt.BackColor = t.Zebra;
             g.AlternatingRowsDefaultCellStyle = alt;
+            ListKit.AttachGrid(g);
             DarkScroll(g);
         }
 
@@ -238,40 +266,13 @@ namespace PackVice
             lv.BorderStyle = BorderStyle.FixedSingle;
             DarkScroll(lv);
             if (lv.View != View.Details) return;
-            if ((lv.Tag as string) != "themed")
-            {
-                lv.OwnerDraw = true;
-                lv.DrawColumnHeader += delegate (object s, DrawListViewColumnHeaderEventArgs e)
-                {
-                    Theme th = ThemeOf(lv);
-                    using (SolidBrush br = new SolidBrush(th.Header)) e.Graphics.FillRectangle(br, e.Bounds);
-                    using (Pen p = new Pen(th.Divider)) e.Graphics.DrawLine(p, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1);
-                    Draw.Text(e.Graphics, e.Header.Text, Fonts.UiSemibold, new Rectangle(e.Bounds.X + Dpi.S(6), e.Bounds.Y, Math.Max(0, e.Bounds.Width - Dpi.S(8)), e.Bounds.Height), th.Text2, Draw.Line);
-                };
-                lv.DrawItem += delegate (object s, DrawListViewItemEventArgs e) { e.DrawDefault = lv.View != View.Details; };
-                lv.DrawSubItem += delegate (object s, DrawListViewSubItemEventArgs e)
-                {
-                    Theme th = ThemeOf(lv);
-                    bool sel = e.Item.Selected;
-                    Color back = sel ? th.AccentSoft : (e.Item.BackColor.IsEmpty || e.Item.BackColor == SystemColors.Window ? th.Card : e.Item.BackColor);
-                    using (SolidBrush br = new SolidBrush(back)) e.Graphics.FillRectangle(br, e.Bounds);
-                    Rectangle r = e.Bounds;
-                    if (e.ColumnIndex == 0 && lv.SmallImageList != null && e.Item.ImageIndex >= 0)
-                    {
-                        Image im = lv.SmallImageList.Images[e.Item.ImageIndex];
-                        e.Graphics.DrawImage(im, r.X + 2, r.Y + Math.Max(0, (r.Height - im.Height) / 2), im.Width, im.Height);
-                        r = new Rectangle(r.X + im.Width + 4, r.Y, Math.Max(0, r.Width - im.Width - 4), r.Height);
-                    }
-                    Color fore = e.Item.ForeColor.IsEmpty || e.Item.ForeColor == SystemColors.WindowText ? th.Text : e.Item.ForeColor;
-                    Draw.Text(e.Graphics, e.SubItem.Text, lv.Font, new Rectangle(r.X + Dpi.S(4), r.Y, Math.Max(0, r.Width - Dpi.S(6)), r.Height), fore, Draw.Line);
-                };
-                lv.Tag = "themed";
-            }
+            ListKit.Attach(lv);
+            lv.Tag = "themed";
             lv.Invalidate();
         }
 
         // The theme a list view was last given, for its header drawing.
-        static Theme ThemeOf(Control c)
+        internal static Theme ThemeOf(Control c)
         {
             return Current ?? Theme.Light();
         }

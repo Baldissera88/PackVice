@@ -134,19 +134,14 @@ namespace PackVice
             lv.FullRowSelect = true;
             lv.HideSelection = false;
             lv.MultiSelect = false;
-            lv.Height = Dpi.S(height);
+            lv.Height = Dpi.S(height * 13 / 10);
             lv.Dock = DockStyle.Fill;
             foreach (string c in columns)
             {
                 string[] parts = c.Split('|');
                 lv.Columns.Add(parts[0], Dpi.S(parts.Length > 1 ? int.Parse(parts[1]) : 140));
             }
-            lv.SizeChanged += delegate
-            {
-                int used = 0;
-                for (int i = 0; i < lv.Columns.Count; i++) if (i != fill) used += lv.Columns[i].Width;
-                lv.Columns[fill].Width = Math.Max(Dpi.S(120), lv.ClientSize.Width - used - Dpi.S(4));
-            };
+            ListKit.FillColumn(lv, fill);
             return lv;
         }
 
