@@ -287,7 +287,10 @@ namespace PackVice
                 version.Text = MsiVersion(v.ProductVersion ?? v.FileVersion);
             }
             catch { name.Text = Path.GetFileNameWithoutExtension(exe); }
-            install.Text = MsiProject.CommandFor(Path.GetFileName(exe), silentArgs ?? "/S");
+            // The handed-over command may hold the setup file itself ("setup.exe /S"); only its arguments go after [INSTALLDIR]setup.exe.
+            string file = Path.GetFileName(exe);
+            string args = silentArgs == null ? "/S" : MsiProject.ArgumentsAfter(silentArgs, file);
+            install.Text = args != null ? MsiProject.CommandFor(file, args) : silentArgs;
             location.SelectedIndex = 1;
             SuggestOutput(Path.GetDirectoryName(exe));
             Log("Wrapping " + Path.GetFileName(exe) + ". Check the install command, and add the vendor's silent uninstall command so removing the MSI removes the app.");
