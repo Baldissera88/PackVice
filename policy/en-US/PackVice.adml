@@ -62,6 +62,12 @@ If you disable or do not configure this policy, users choose the folder, and oth
 If you enable this policy, the sandbox is always started with networking turned off, and the option under Settings &gt; Test in Sandbox cannot turn it on.
 
 If you disable or do not configure this policy, users choose under Settings &gt; Test in Sandbox.</string>
+      <string id="BlockWingetHashMismatch">Do not keep a winget download that differs from the manifest</string>
+      <string id="BlockWingetHashMismatch_Help">Some vendors serve their newest build at a fixed address, so the SHA256 in the winget manifest is out of date as soon as they update. By default PackVice then checks the file (signature, product name and version) and lets the user keep it when it is validly signed.
+
+If you enable this policy, a download that does not match the SHA256 in the manifest is always deleted. The user can only choose Delete it, and the window says that it is blocked by policy.
+
+If you disable or do not configure this policy, the user can keep a validly signed file that differs from the manifest.</string>
     </stringTable>
     <presentationTable>
       <presentation id="GraphClientId">

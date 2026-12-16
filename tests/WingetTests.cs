@@ -8,7 +8,7 @@ namespace PackVice.Tests
     using System.Threading;
 
     // A fake IHttp: answers from a table, records what was asked, and writes downloads from a table. No network.
-    public sealed class FakeWingetHttp : IHttp
+    public sealed class FakeWingetHttp : IQuarantineHttp
     {
         public Dictionary<string, HttpResult> Answers = new Dictionary<string, HttpResult>(StringComparer.Ordinal);
         public Dictionary<string, byte[]> Files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
@@ -36,6 +36,11 @@ namespace PackVice.Tests
 
         public HttpResult Download(string url, string targetFile, string expectedSha256, long maxBytes, Action<long, long> progress, CancellationToken cancel)
         {
+            return Download(url, targetFile, expectedSha256, maxBytes, progress, cancel, null);
+        }
+
+        public HttpResult Download(string url, string targetFile, string expectedSha256, long maxBytes, Action<long, long> progress, CancellationToken cancel, string quarantineFile)
+        {
             Downloads.Add(url);
             HttpResult r = new HttpResult();
             byte[] data;
@@ -52,6 +57,7 @@ namespace PackVice.Tests
             {
                 r.Status = -2;
                 r.Error = "The hash does not match.";
+                if (!string.IsNullOrEmpty(quarantineFile)) File.WriteAllBytes(quarantineFile, data);
                 return r;
             }
             File.WriteAllBytes(targetFile, data);
@@ -612,7 +618,11 @@ namespace PackVice.Tests
                 WingetInstaller bad = m.Installers[1];
                 http.Files[bad.Url] = data;
                 try { WingetDownload.Download(http, m, bad, root, null, CancellationToken.None); T.Check(false, "mismatch expected"); }
-                catch (WingetException ex) { T.Check(ex.Message.Contains("did not match"), "mismatch text: " + ex.Message); }
+                catch (WingetMismatchException ex)
+                {
+                    T.Check(ex.Message.Contains("did not match"), "mismatch text: " + ex.Message);
+                    WingetMismatch.Discard(ex.Facts);
+                }
                 T.Check(!File.Exists(WingetDownload.TargetFile(root, m, bad)), "nothing is left after a mismatch");
 
                 // no hash, no https, path tricks

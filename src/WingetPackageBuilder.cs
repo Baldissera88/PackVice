@@ -282,9 +282,22 @@ namespace PackVice
             string file = TargetFile(root, m, i);
             if (File.Exists(file) && string.Equals(HashOf(file), i.Sha256, StringComparison.OrdinalIgnoreCase)) return file;
             Directory.CreateDirectory(Path.GetDirectoryName(file));
-            HttpResult r = http.Download(i.Url, file, i.Sha256, MaxBytes, progress, cancel);
+            IQuarantineHttp qh = http as IQuarantineHttp;
+            string quarantine = qh != null ? WingetMismatch.NewQuarantineFile(Path.GetFileName(file)) : null;
+            HttpResult r = qh != null
+                ? qh.Download(i.Url, file, i.Sha256, MaxBytes, progress, cancel, quarantine)
+                : http.Download(i.Url, file, i.Sha256, MaxBytes, progress, cancel);
             if (r == null) throw new WingetException("The download did not start.");
-            if (r.Status == -2) throw new WingetException("The download did not match the SHA256 in the manifest. The file was deleted.");
+            if (r.Status == -2)
+            {
+                if (quarantine != null && File.Exists(quarantine))
+                {
+                    MismatchFacts facts = WingetMismatch.Inspect(quarantine, i.Sha256, r.Sha256 ?? HashOf(quarantine));
+                    throw new WingetMismatchException("The download did not match the SHA256 in the manifest. The file is kept to be checked.", facts, m, i);
+                }
+                throw new WingetException("The download did not match the SHA256 in the manifest. The file was deleted.");
+            }
+            if (quarantine != null) WingetMismatch.Discard(new MismatchFacts { File = quarantine });
             if (!r.Ok)
             {
                 try { if (File.Exists(file)) File.Delete(file); } catch (Exception) { }

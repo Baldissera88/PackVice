@@ -21,9 +21,10 @@ namespace PackVice
         readonly Label title = new Label();
         readonly Label footer = new Label();
         readonly TextBox info = new TextBox();
+        readonly ToolTip tip = new ToolTip();
         readonly System.Windows.Forms.Timer pick = new System.Windows.Forms.Timer();
         Button search, lookUp, download, openFolder, refresh;
-        Button toBuild, toIntune, toPublish, toPsadt, toSandbox, toLibrary;
+        Button toBuild, toMst, toIntune, toPublish, toPsadt, toSandbox, toLibrary;
 
         GitHubCatalog github;
         IndexCatalog index;
@@ -96,6 +97,7 @@ namespace PackVice
             openFolder = Ui.Button("Open download folder", delegate { OpenDownloads(); });
             refresh = Ui.Button("Refresh index", delegate { RefreshIndex(); });
             toBuild = Ui.Button("Build MSI", delegate { HandOff(PageIds.BuildMsi, HandoffActions.Prefill); });
+            toMst = Ui.Button("Make an MST", delegate { if (builtFile != null) Go(PageIds.MsiEditor, Handoff.ForPath(builtFile)); });
             toIntune = Ui.Button("Intune package", delegate { HandOff(PageIds.IntunePackage, HandoffActions.Prefill); });
             toPublish = Ui.Button("Publish to Intune", delegate { HandOff(PageIds.Publish, HandoffActions.PublishNew); });
             toPsadt = Ui.Button("PSADT package", delegate { HandOff(PageIds.Psadt, HandoffActions.Prefill); });
@@ -121,7 +123,7 @@ namespace PackVice
             root.Controls.Add(Ui.Row(title, Muted("Version"), versions), 0, 3);
             root.Controls.Add(installers, 0, 4);
             root.Controls.Add(info, 0, 5);
-            root.Controls.Add(Ui.Row(download, openFolder, Muted("Then"), toBuild, toIntune, toPublish, toPsadt, toSandbox, toLibrary), 0, 6);
+            root.Controls.Add(Ui.Row(download, openFolder, Muted("Then"), toIntune, toSandbox, toPublish, toPsadt, toMst, toBuild, toLibrary), 0, 6);
             root.Controls.Add(Ui.Row(footer, refresh), 0, 7);
             Body.AutoScroll = false;
             Body.Controls.Add(root);
@@ -436,16 +438,22 @@ namespace PackVice
             if (Services.Http == null) { Ui.Notify(FindForm(), "Not available in this build.", AppInfo.Name); return; }
             string file = null;
             AppPackage pkg = null;
+            MismatchFacts changed = null;
             Run("Downloading " + m.Name, delegate (IJob job)
             {
-                file = WingetDownload.Download(Services.Http, m, i, null, delegate (long done, long total)
+                try
                 {
-                    if (total > 0) job.Progress((int)(done * 100 / total), "Downloading " + m.Name);
-                    else job.Progress(-1, "Downloading " + m.Name);
-                }, job.Cancel);
-                pkg = WingetPackageBuilder.Build(m, i, file);
+                    file = WingetDownload.Download(Services.Http, m, i, null, delegate (long done, long total)
+                    {
+                        if (total > 0) job.Progress((int)(done * 100 / total), "Downloading " + m.Name);
+                        else job.Progress(-1, "Downloading " + m.Name);
+                    }, job.Cancel);
+                    pkg = WingetPackageBuilder.Build(m, i, file);
+                }
+                catch (WingetMismatchException mx) { changed = mx.Facts; }
             }, delegate
             {
+                if (changed != null) { AskAboutMismatch(m, i, changed); return; }
                 built = pkg;
                 builtFile = file;
                 Usage.Count(UsageCounters.WingetDownload);
@@ -453,6 +461,42 @@ namespace PackVice
                 info.Text = Describe(m, i) + Environment.NewLine + "Downloaded and checked:" + Environment.NewLine + file;
                 SetActions();
             });
+        }
+
+        // The download is not what the manifest says. The file waits in quarantine until the user has decided.
+        void AskAboutMismatch(WingetManifest m, WingetInstaller i, MismatchFacts f)
+        {
+            Log("The download of " + (m.Name ?? m.Id) + " does not match the SHA256 in the manifest. Signature: "
+                + (f.Signature.Valid ? "valid, " + f.Signature.Signer : f.Signature.Status) + ". Version in the file: " + (f.ProductVersion ?? "unknown") + ".");
+            MismatchDecision d = WingetMismatch.Decide(f, m, Policy.IsOn(PolicyNames.BlockHashMismatch));
+            bool keep;
+            using (MismatchDialog dlg = new MismatchDialog(Theme, f, m, d, m.PackageUrl))
+            {
+                keep = dlg.ShowDialog(FindForm()) == DialogResult.OK && d.CanKeep;
+            }
+            if (!keep)
+            {
+                WingetMismatch.Discard(f);
+                Log("The file that did not match was deleted.");
+                info.Text = Describe(m, i) + Environment.NewLine + "The download did not match the SHA256 in the manifest. The file was deleted.";
+                return;
+            }
+            try
+            {
+                string kept = WingetMismatch.MoveToDownloads(f, m, i, null);
+                built = WingetMismatch.BuildPackage(f, m, i, kept);
+                builtFile = kept;
+                Usage.Count(UsageCounters.WingetDownload);
+                Log("Kept " + kept + ": it differs from the manifest, signature valid (" + f.Signature.Signer + "), version " + (f.ProductVersion ?? "unknown") + ".");
+                info.Text = Describe(m, i) + Environment.NewLine + "Kept, although it differs from the manifest. Signed by " + f.Signature.Signer
+                    + (string.IsNullOrEmpty(f.ProductVersion) ? "" : ", version " + f.ProductVersion) + ":" + Environment.NewLine + kept;
+                SetActions();
+            }
+            catch (Exception ex)
+            {
+                WingetMismatch.Discard(f);
+                Error(ex);
+            }
         }
 
         void OpenDownloads()
@@ -480,7 +524,13 @@ namespace PackVice
             bool done = built != null;
             download.Enabled = have && Services.Http != null;
             openFolder.Enabled = true;
-            toBuild.Enabled = toIntune.Enabled = toPsadt.Enabled = toSandbox.Enabled = toLibrary.Enabled = done;
+            // An MSI is not wrapped in another MSI: Build MSI is for a setup EXE. An MSI gets an MST instead.
+            bool msi = done && MsiWrapRules.IsMsiInstaller(SelectedInstaller(), builtFile);
+            toBuild.Enabled = done && !msi;
+            toMst.Enabled = msi;
+            tip.SetToolTip(toBuild, msi ? "Already an MSI \u2014 use it directly" : "");
+            tip.SetToolTip(toMst, msi ? "Change the MSI with a transform in the MSI editor" : "Only for an MSI installer");
+            toIntune.Enabled = toPsadt.Enabled = toSandbox.Enabled = toLibrary.Enabled = done;
             toPublish.Enabled = done && !Policy.IsOn(PolicyNames.DisableGraphSignIn);
         }
 
@@ -568,6 +618,34 @@ namespace PackVice
             m.Installers.Add(b);
             ShowPackage(p, m);
             UpdateStatus();
+            if (r != null && r.Select == "mismatch") ShotMismatch(m, b);
+            IBusyDisplay bd = Host as IBusyDisplay;
+            if (r != null && r.Select == "downloading" && bd != null) bd.SetBusy("Downloading Example Notes...  95 MB of 210 MB", 45, delegate { });
+        }
+
+        // Made-up data for a screenshot of the dialog.
+        void ShotMismatch(WingetManifest m, WingetInstaller i)
+        {
+            MismatchFacts f = new MismatchFacts();
+            f.FileName = "ExampleNotes-4.2.0-x86.msi";
+            f.ExpectedSha256 = i.Sha256;
+            f.ActualSha256 = "9A0B1C2D3E4F5A6B7C8D9E0F1A2B3C4D5E6F7A8B9C0D1E2F3A4B5C6D7E8F9A0B";
+            f.IsMsi = true;
+            f.ProductName = "Example Notes";
+            f.ProductVersion = "4.2.1";
+            f.Publisher = "Example Software";
+            f.ProductCode = "{6F1C2B3A-1111-4222-8333-444455556666}";
+            f.Signature = new SignatureInfo();
+            f.Signature.Status = "Valid";
+            f.Signature.Signer = "Example Software Ltd";
+            f.Signature.Subject = "CN=Example Software Ltd, O=Example Software Ltd, L=Springfield, C=US";
+            MismatchDecision d = WingetMismatch.Decide(f, m, false);
+            MismatchDialog dlg = new MismatchDialog(Theme, f, m, d, m.PackageUrl);
+            dlg.StartPosition = FormStartPosition.Manual;
+            Form host = FindForm();
+            if (host != null) dlg.Location = new Point(host.Left + Math.Max(0, (host.Width - dlg.Width) / 2), host.Top + Dpi.S(30));
+            dlg.Show(host);
+            Application.DoEvents();
         }
     }
 }

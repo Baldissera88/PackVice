@@ -12,7 +12,7 @@ namespace PackVice
     // Plain HTTPS for GitHub, winget and the PSADT download. Only https, on the default port, without a user name.
     // GetText goes only to the allow-list. Download with a hash may go to any https host; without a hash only to the allow-list.
     // Every redirect is checked again. A cancelled call throws OperationCanceledException.
-    public sealed class WebHttp : IHttp
+    public sealed class WebHttp : IQuarantineHttp
     {
         public const int MaxRedirects = 5;
         const int TextTimeoutMs = 20000;
@@ -129,6 +129,12 @@ namespace PackVice
 
         public HttpResult Download(string url, string targetFile, string expectedSha256, long maxBytes, Action<long, long> progress, CancellationToken cancel)
         {
+            return Download(url, targetFile, expectedSha256, maxBytes, progress, cancel, null);
+        }
+
+        // With a quarantineFile a file that does not match the hash is moved there (Status -2) instead of being deleted.
+        public HttpResult Download(string url, string targetFile, string expectedSha256, long maxBytes, Action<long, long> progress, CancellationToken cancel, string quarantineFile)
+        {
             HttpResult r = new HttpResult();
             r.FinalUrl = url;
             bool hashed = !string.IsNullOrEmpty(expectedSha256);
@@ -199,7 +205,14 @@ namespace PackVice
                     if (hashed && !string.Equals(r.Sha256, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
                     {
                         r.Status = -2;
-                        r.Error = "The file does not match the expected SHA256, so it was deleted.";
+                        if (!string.IsNullOrEmpty(quarantineFile))
+                        {
+                            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(quarantineFile)));
+                            SafeIo.Commit(part, quarantineFile);
+                            created = false;
+                            r.Error = "The file does not match the expected SHA256. It was kept to be checked.";
+                        }
+                        else r.Error = "The file does not match the expected SHA256, so it was deleted.";
                         return r;
                     }
                     SafeIo.Commit(part, targetFile);

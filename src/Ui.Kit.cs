@@ -107,7 +107,9 @@ namespace PackVice
         bool running;
         // Draws the whole track in a faint accent, so that the bar is there before it moves.
         public bool Track;
-
+        // 0 to 100 draws a bar that fills; -1 a bar that slides.
+        public int Percent = -1;
+        // The height of the bar. The busy strip makes it taller than the bar of a dialog.
         public BusyBar()
         {
             Height = Dpi.S(3);
@@ -142,6 +144,11 @@ namespace PackVice
             if (Track)
                 using (SolidBrush tb = new SolidBrush(Color.FromArgb(48, theme.Accent))) g.FillRectangle(tb, 0, 0, Width, Height);
             if (!running) return;
+            if (Percent >= 0)
+            {
+                using (SolidBrush pb = new SolidBrush(theme.Accent)) g.FillRectangle(pb, 0, 0, Width * Math.Min(100, Percent) / 100, Height);
+                return;
+            }
             int w = Math.Max(Dpi.S(60), Width / 4);
             int x = (int)(pos * Width);
             using (SolidBrush b = new SolidBrush(theme.Accent)) g.FillRectangle(b, x, 0, w, Height);

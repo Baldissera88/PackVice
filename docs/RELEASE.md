@@ -139,7 +139,7 @@ Try these on a Windows PC for the parts the release changes, and at least:
 - [ ] **Installed apps** on this PC and on another PC, as an administrator and as a standard user.
 - [ ] **Library**: save an app, make a new version, check winget, export and import a `.pvapp`, and use a folder on a share.
 - [ ] Usage data: the question on a fresh profile, **What is sent**, turning it off, and the policy `DisableUsageData`.
-- [ ] The policies in `policy/` load in the Group Policy editor, and each one works: `DisableUpdateCheck`, `DisableUsageData`, `DisableGraphSignIn`, `GraphClientId`, `GraphTenant`, `DisableWinget`, `DisablePsadtDownload`, `LibraryFolder` and `DisableSandboxNetworking`.
+- [ ] The policies in `policy/` load in the Group Policy editor, and each one works: `DisableUpdateCheck`, `DisableUsageData`, `DisableGraphSignIn`, `GraphClientId`, `GraphTenant`, `DisableWinget`, `DisablePsadtDownload`, `LibraryFolder`, `DisableSandboxNetworking` and `BlockWingetHashMismatch`.
 - [ ] The MSI: a clean install, an upgrade over the previous release with PackVice open, and an uninstall. After the install, `HKLM\SOFTWARE\PackVice` has `InstallDir`, so Settings > Updates offers Install and not a download. Double-click a `.pvproj` and a `.pvapp` file.
 - [ ] The update from the previous release, once published: Settings > Updates > Check now, then Install, with the MSI install and with a copy in a folder. PackVice opens again in the new version.
 - [ ] Anything that failed is in the changelog or fixed before the release.

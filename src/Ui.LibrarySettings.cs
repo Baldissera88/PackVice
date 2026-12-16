@@ -32,6 +32,11 @@ namespace PackVice
             g.Add("Download folder", folder, Ui.BrowseFolder(folder));
             g.Note("Empty means Downloads\\PackVice in your profile. Each app gets its own folder: id, version, architecture and scope.");
 
+            if (Policy.IsOn(PolicyNames.BlockHashMismatch))
+                g.Note("A download that differs from the winget manifest is always deleted. This is set by your organization.");
+            else
+                g.Note("When a download does not match the SHA256 in the manifest, PackVice checks its signature and lets you keep it only when it is validly signed. Your organization can forbid this.");
+
             string cache = IndexCatalog.DefaultFolder();
             TextBox where = new TextBox();
             where.ReadOnly = true;
