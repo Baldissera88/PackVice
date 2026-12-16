@@ -1,63 +1,116 @@
 # Releasing PackVice
 
-How a release is made. The author builds and tests on the PC, then publishes a GitHub release with the release notes. Everything else is done by the [Build workflow](../.github/workflows/build.yml) on GitHub. Nothing is signed: the exe and the MSI are unsigned, and the build is attested instead.
+How a release is made, on the author's Windows PC. `release.ps1` does the build, signing, hashes, tag and GitHub release in one run. Nothing here signs or publishes anything by itself: the certificate stays on that PC, and `-Publish` is always given by hand. The [Build workflow](../.github/workflows/build.yml) only builds and tests on every push and pull request; it makes no release.
 
 ## What you need
 
-- Git and the [GitHub CLI](https://cli.github.com/) (`gh auth login` once), or the GitHub web page for the release.
-- To check a build before you push: Mono and msitools (with `wixl`) for `build.sh`, `package.sh` and `tests/run.sh`, or Windows with .NET Framework 4.5 or later for `build.ps1`.
+- Windows with .NET Framework 4.5 or later. `build.ps1` uses the C# compiler that ships with it.
+- Git and the [GitHub CLI](https://cli.github.com/) (`gh auth login` once).
+- For the MSI: [WiX Toolset 3](https://github.com/wixtoolset/wix3/releases) (3.14), or Linux/WSL with Mono and msitools for `package.sh`. See step 6.
+- For signing: `signtool.exe` from the Windows SDK, and a code signing certificate or an Azure Trusted Signing account. See step 5. Signing is optional.
+- To check a build before you push: Mono and msitools (with `wixl`) for `build.sh`, `package.sh` and `tests/run.sh`.
 - A Windows PC for the manual checks below. The pages are not tested by the test run, only the engines are.
 - A test tenant with an Intune role that can create apps, for the Publish to Intune checks. Use a tenant that is not in production.
-- Only to send a release to winget: the repository variable `WINGET_SUBMIT` set to `true` (Settings > Secrets and variables > Actions > Variables) and a repository secret `WINGET_TOKEN`, a classic GitHub token with the `public_repo` scope. Without the variable, no winget pull request is made and the manifests are only kept as an artifact.
+- For winget: `wingetcreate` (`winget install wingetcreate`), and Linux/WSL with msitools for `winget/manifests.sh`. See step 9.
 
 ## Steps
 
 1. **Bump the version.** On a clean `main`:
 
-   ```sh
-   ./bump.sh 3.1.0
+   ```powershell
+   .\bump.ps1 3.1.0
    ```
 
-   or `.\bump.ps1 3.1.0` on Windows. It writes the version to `PackVice.wxs` with a new product code (the upgrade code stays, so the MSI upgrades the old version) and to `src/AssemblyInfo.cs`. In `README.md` it sets the version badge, the uninstall command and the detection product code. In `CHANGELOG.md` it adds a row to the At a glance table, a dated section with the product code, and the product code in the install table at the end. It refuses a version that is not higher than the current one.
+   or `./bump.sh 3.1.0` on Linux. It writes the version to `PackVice.wxs` with a new product code (the upgrade code stays, so the MSI upgrades the old version) and to `src/AssemblyInfo.cs`. In `README.md` it sets the version badge, the uninstall command and the detection product code. In `CHANGELOG.md` it adds a row to the At a glance table, a dated section with the product code, and the product code in the install table at the end. It refuses a version that is not higher than the current one.
 
-2. **Write the changelog.** Fill in the new section in `CHANGELOG.md` in the same style as the others: one short sentence on the release, then New, Changed and Fixed. Write the highlights in the At a glance row too. This text is what users read, and PackVice shows it under What's new, so keep the markdown simple: headings, bullets, bold, `code`, links and small tables. Update the **What's new** part of `README.md` and the pictures if the look changed.
+2. **Write the changelog.** Fill in the new section in `CHANGELOG.md` in the same style as the others: one short sentence on the release, then New, Changed and Fixed. Write the highlights in the At a glance row too. This text is what users read, and PackVice shows it under What's new. It is also the release notes on GitHub, so keep the markdown simple: headings, bullets, bold, `code`, links with a full web address and small tables. `release.ps1` stops while the section has no items. Update the **What's new** part of `README.md` and the pictures if the look changed.
 
 3. **Check the release.** `./release-check.sh` checks that the version is the same in `src/AssemblyInfo.cs`, `PackVice.wxs` and `README.md`, that the top section of `CHANGELOG.md` is for it, dated and with items, that every picture the documents link is in `docs/images` and shows no Linux path, and that no tracked file has a word that must not be in the repository. With `--no-tests` it skips the build and the tests. The workflow runs it with `--no-tests`.
 
-4. **Build.** `./build.sh` must print `EXE_OK`, or `.\build.ps1` on Windows. `./package.sh` builds the exe and the MSI, gives the MSI its long names, writes `SHA256SUMS.txt` with `./sums.sh` and must print `PACKAGE_OK`.
+4. **Build and test.** `./build.sh` must print `EXE_OK`, or `.\build.ps1` on Windows. `./package.sh` builds the exe and the MSI, gives the MSI its long names, writes `SHA256SUMS.txt` with `./sums.sh` and must print `PACKAGE_OK`. `./tests/run.sh` must end with `ALL TESTS PASSED`. Go through the checklist below for anything that changed. Then commit and push:
 
-5. **Test.** `./tests/run.sh` must end with `ALL TESTS PASSED`. Go through the checklist below for anything that changed. Then commit and push:
-
-   ```sh
+   ```powershell
    git commit -am "PackVice 3.1.0"
    git push
    ```
 
-   The workflow runs on the push, builds and tests, and keeps `PackVice.exe`, `PackVice.msi` and `SHA256SUMS.txt` as an artifact of the run. Check that it is green before you publish.
+   The workflow runs on the push, builds and tests, and keeps `PackVice.exe`, `PackVice.msi` and `SHA256SUMS.txt` as an artifact of the run. Check that it is green before you release. Do not make the tag yourself: `release.ps1` does.
 
-6. **Sync the winget fork** (only when `WINGET_SUBMIT` is `true`). Before you publish, open [Baldissera88/winget-pkgs](https://github.com/Baldissera88/winget-pkgs) on GitHub and select **Sync fork**. The pull request that `wingetcreate` opens starts from the fork, so an old fork gives a pull request with conflicts or old files.
-
-7. **Publish the GitHub release.** On GitHub, create a release with the tag `v<version>`, for example `v3.1.0`, on the pushed commit, with the title `PackVice 3.1.0`. In the description put the release notes. [`RELEASE_NOTES.md`](../RELEASE_NOTES.md) is the template: copy it, change the version, the product code and the text, and describe what is new, the install and the known limitations. The workflow adds the verified checksums itself and drops a **Checksums** section from the description, so the `<sha256>` placeholders of the template never reach the published notes. If a placeholder is left anywhere else, the workflow stops. Do not attach files by hand. Do not mark a normal release as a pre-release: PackVice asks GitHub for the latest release, which leaves pre-releases out, and the winget pull request is skipped for them.
-
-   When the release is published, the workflow:
-
-   1. Builds `PackVice.exe` and `PackVice.msi` with `package.sh`, and runs the tests.
-   2. Reads the version and product code from the MSI. It stops when the tag and the version in `PackVice.wxs` differ.
-   3. Writes `SHA256SUMS.txt` for the exe and the MSI with `sums.sh`.
-   4. Signs a build provenance attestation for both files, so `gh attestation verify` can show that GitHub built them from this repository.
-   5. Uploads `PackVice.exe`, `PackVice.msi` and `SHA256SUMS.txt` to the release.
-   6. Rewrites the release description: a **Verify this download** block first, with the checksums, the commands `Get-FileHash` and `gh attestation verify`, and the commit; then **What's new** with your notes; then a **Deployment** table with the product code and the install and uninstall commands. Keep those headings as they are.
-   7. Writes the winget manifests with `winget/manifests.sh` and keeps them as the `winget-<version>` artifact.
-   8. Only when the repository variable `WINGET_SUBMIT` is `true`, and for a release that is not a pre-release, a second job submits the manifests to [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) with `wingetcreate`, which opens the pull request from the fork. It needs the `WINGET_TOKEN` secret. Without it, the job says so and stops. When the variable is not set, the job is skipped and the release is on GitHub only.
-
-8. **Check the published release.** Open the release page and read the description. Download the files and compare them:
+5. **Build and sign.** On Windows, in a clean checkout of the pushed commit, look first at what would happen. `-WhatIf` runs every check and changes nothing:
 
    ```powershell
-   Get-FileHash .\PackVice.msi -Algorithm SHA256     # compare with SHA256SUMS.txt
-   gh attestation verify .\PackVice.msi -R Baldissera88/PackVice
+   .\release.ps1 -WhatIf
    ```
 
-   If a winget pull request was made, look at it and answer the questions of its checks. If the workflow failed, fix the cause, push, and run the workflow again from the **Actions** page. A release that has no `SHA256SUMS.txt` is offered to users only as a download, not as an update they can install from PackVice.
+   It stops when the tree has changes, when `PackVice.wxs`, `src/AssemblyInfo.cs`, the top of `CHANGELOG.md` and the version badge of `README.md` give different versions, or when the tag `v<version>` already exists on origin. Then run it without `-WhatIf` to build and hash only, or with `-Publish` to release (step 8). Add one of these to sign:
+
+   | Signing | Parameters |
+   |---|---|
+   | Certificate in the store, or on a token | `-Thumbprint <thumbprint>` |
+   | Certificate in a .pfx file | `-PfxPath <file> -PfxPassword (Read-Host -AsSecureString)` |
+   | Azure Trusted Signing | `-TrustedSigningMetadata <metadata.json>` |
+   | No signing | nothing |
+
+   With a .pfx file, `signtool.exe` gets the password on its command line, where every process on the PC can read it while it signs. Prefer a certificate in the store or on a token, or Trusted Signing, and never keep a .pfx, a key or a `metadata.json` in the repository folder.
+
+   It signs `PackVice.exe` first and builds the MSI around the signed exe, then signs the MSI. Every signature uses SHA-256 and an RFC 3161 time stamp (`-TimestampUrl`, by default `http://timestamp.acs.microsoft.com` for Trusted Signing and `http://timestamp.digicert.com` for a certificate; use the server of your CA). After signing, it checks each file with `signtool verify /pa` and `Get-AuthenticodeSignature`, and stops when a signature is not valid or has no time stamp.
+
+   For Trusted Signing, install the client tools (`winget install -e --id Microsoft.Azure.ArtifactSigningClientTools`), sign in with `az login`, and write a `metadata.json`:
+
+   ```json
+   {
+     "Endpoint": "https://weu.codesigning.azure.net",
+     "CodeSigningAccountName": "<account>",
+     "CertificateProfileName": "<certificate profile>"
+   }
+   ```
+
+   The endpoint must be the region of the account. A wrong region gives 403 Forbidden. If the tools are not found, give the path of the x64 `Azure.CodeSigning.Dlib.dll` with `-TrustedSigningDlib`. Unsigned files work the same, but SmartScreen warns on them.
+
+6. **The MSI.** `PackVice.wxs` is plain WiX 3 source, so there are two ways:
+
+   - **WiX Toolset 3 on Windows.** `release.ps1` runs `candle.exe -arch x64` and `light.exe` itself, after signing the exe. `.\build.ps1 -Msi` does the same without signing.
+   - **Linux or WSL with `package.sh`.** Build it from the same commit, then give it to `release.ps1`:
+
+     ```sh
+     ./package.sh
+     ```
+
+     ```powershell
+     .\release.ps1 -MsiPath \\wsl$\Ubuntu\home\<you>\PackVice\PackVice.msi -Publish
+     ```
+
+     `release.ps1` checks that its version and product code match `PackVice.wxs`. The exe inside this MSI is the one Mono built, and it is not signed here; only the MSI itself is signed.
+
+   Check the MSI on a test device: install, upgrade over the previous version with PackVice running, uninstall.
+
+7. **Hashes and notes.** `release.ps1` writes `out\release\<version>\SHA256SUMS.txt` and `out\release\<version>\release-notes.md`: the top section of `CHANGELOG.md`, a table of the files with their SHA-256, and the install and uninstall commands. Read the notes before you publish.
+
+   `SHA256SUMS.txt` has one `<hash>  <file>` line, as `sha256sum` writes it, for `PackVice.msi` and `PackVice.exe`. PackVice installs an update from Help > Check for updates only when the downloaded file has the hash this file gives. A release without it is only offered as a download.
+
+8. **The GitHub release.** Run `release.ps1` with `-Publish` (and `-Prerelease` for a pre-release, with the same signing parameters as in step 5):
+
+   ```powershell
+   .\release.ps1 -Publish
+   ```
+
+   It builds and signs again, so the hashes in the notes are those of the uploaded files. It makes the tag `v<version>` on the pushed commit, pushes it, and creates the release "PackVice <version>" with `PackVice.exe`, `PackVice.msi` and `SHA256SUMS.txt`, and the notes of step 7. Check that all three files are attached. Then download the files from the release and compare them with `Get-FileHash` and `SHA256SUMS.txt`. Do not mark a normal release as a pre-release: PackVice asks GitHub for the latest release, which leaves pre-releases out.
+
+   If `gh` fails after the tag was pushed, the script says so. Delete the tag (`git push origin :refs/tags/v<version>` and `git tag -d v<version>`) and run it again.
+
+9. **winget.** After the release is published, with the `PackVice.msi` of the release, on Linux or WSL:
+
+   ```sh
+   winget/manifests.sh 3.1.0 PackVice.msi out/release/3.1.0/release-notes.md out/winget
+   ```
+
+   It writes the version, installer and en-US locale manifests for `DanielBaldissera.PackVice`, with the MSI's SHA-256 and the product code. Check them on a test device, then on Windows open [Baldissera88/winget-pkgs](https://github.com/Baldissera88/winget-pkgs), select **Sync fork**, and submit:
+
+   ```powershell
+   wingetcreate submit --no-open .\out\winget\manifests\d\DanielBaldissera\PackVice\3.1.0
+   ```
+
+   Do not submit pre-releases.
 
 ## Screenshots
 

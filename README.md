@@ -53,11 +53,10 @@ With winget, once the package is in the winget repository: `winget install Danie
 
 The files are not code signed, so SmartScreen warns on the first start. Select **More info** and **Run anyway**.
 
-Every release is built by [GitHub Actions](../../actions/workflows/build.yml) from the source in this repository. Check that a file you downloaded is exactly what GitHub built:
+Each release has `SHA256SUMS.txt` next to the files. Check a download against it:
 
 ```powershell
-Get-FileHash .\PackVice.msi -Algorithm SHA256     # compare with SHA256SUMS.txt
-gh attestation verify .\PackVice.msi -R Baldissera88/PackVice
+(Get-FileHash .\PackVice.msi -Algorithm SHA256).Hash   # compare with the line for PackVice.msi in SHA256SUMS.txt
 ```
 
 ## Requirements
