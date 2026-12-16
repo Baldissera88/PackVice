@@ -31,7 +31,7 @@ namespace PackVice.Tests
 
             BusyGuard g = BusyGuard.Start(starter, "Building…", null, page);
             T.Check(!starter.Enabled, "guard: the starter cannot be pressed again");
-            T.Check(starter.Text.EndsWith("Building…", StringComparison.Ordinal), "guard: the starter shows the busy label");
+            T.Check(starter.Text.StartsWith("Building.", StringComparison.Ordinal), "guard: the starter shows the busy label");
             T.Check(!other.Enabled, "guard: another button is off");
             T.Check(!flat.Enabled, "guard: a flat button is off");
             T.Check(!check.Enabled, "guard: a check box in a panel is off");

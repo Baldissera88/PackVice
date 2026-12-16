@@ -258,7 +258,8 @@ namespace PackVice
         Timer spin;
         int frame;
 
-        static readonly string[] Frames = { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" };
+        // Dots that grow and shrink after the label. Plain dots draw in every font, also where symbol glyphs are missing.
+        static readonly string[] Frames = { ".", "..", "...", ".." };
 
         Control keep;
 
@@ -283,13 +284,14 @@ namespace PackVice
 
         void Spin(Button b, string label)
         {
-            b.Text = Frames[0] + "  " + label;
+            string baseText = (label ?? "").TrimEnd('\u2026', '.', ' ');
+            b.Text = baseText + Frames[0];
             spin = new Timer();
-            spin.Interval = 90;
+            spin.Interval = 350;
             spin.Tick += delegate
             {
                 frame = (frame + 1) % Frames.Length;
-                b.Text = Frames[frame] + "  " + label;
+                b.Text = baseText + Frames[frame];
             };
             spin.Start();
         }
