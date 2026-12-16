@@ -8,7 +8,7 @@ using System.Windows.Forms;
 
 namespace PackVice
 {
-    public class MsiEditorPage : Page
+    public class MsiEditorPage : ToolPage
     {
         string originalPath, workPath;
         MsiDatabase db;
@@ -22,42 +22,48 @@ namespace PackVice
         readonly DataGridView grid = new DataGridView();
         readonly TextBox filter = new TextBox();
         readonly Label info = new Label();
-        readonly ToolStrip tools = new ToolStrip();
-        readonly List<ToolStripItem> needsDb = new List<ToolStripItem>();
+        readonly List<FlatButton> toolButtons = new List<FlatButton>();
+        readonly List<FlatButton> needsDb = new List<FlatButton>();
+        FlatButton saveButton, checksButton, compareButton;
 
+        public override string Id { get { return PageIds.MsiEditor; } }
         public override string Title { get { return "MSI editor"; } }
         public override string Hint { get { return "Edit MSI tables like Orca. Save to the MSI, or save your changes as an MST transform and leave the MSI untouched."; } }
 
         public MsiEditorPage()
         {
-            AutoScroll = false;
-            tools.GripStyle = ToolStripGripStyle.Hidden;
-            tools.BackColor = SystemColors.Control;
-            tools.Dock = DockStyle.Top;
-            Tool("Open MSI...", delegate { OpenDialog(); }, false);
-            Tool("Save", delegate { Save(originalPath); }, true);
-            Tool("Save as...", delegate { SaveAs(); }, true);
-            tools.Items.Add(new ToolStripSeparator());
-            Tool("Apply MST...", delegate { ApplyMst(); }, true);
-            Tool("Save as MST...", delegate { SaveMst(); }, true);
-            tools.Items.Add(new ToolStripSeparator());
-            Tool("Add row", delegate { AddRow(); }, true);
-            Tool("Delete rows", delegate { DeleteRows(); }, true);
-            tools.Items.Add(new ToolStripSeparator());
-            Tool("Summary info", delegate { EditSummary(); }, true);
-            Tool("Export table...", delegate { ExportTable(); }, true);
-            Tool("Import tables...", delegate { ImportTables(); }, true);
-            Tool("Drop table", delegate { DropTable(); }, true);
+            Body.AutoScroll = false;
+            saveButton = Parts.Head("Save", Glyph.Save, delegate { if (db != null) Save(originalPath); });
+            checksButton = Parts.Side("Run checks", Glyph.Check, delegate { RunChecks(); });
+            compareButton = Parts.Side("Compare with...", Glyph.Merge, delegate { CompareWith(); });
+            AddHeadButton(saveButton);
+            AddHeadButton(checksButton);
+            AddHeadButton(compareButton);
+            Tool("Open MSI...", Glyph.Open, delegate { OpenDialog(); }, false);
+            Tool("Save as...", Glyph.Save, delegate { SaveAs(); }, true);
+            Tool("Apply MST...", Glyph.Merge, delegate { ApplyMst(); }, true);
+            Tool("Save as MST...", Glyph.Save, delegate { SaveMst(); }, true);
+            Tool("Add row", Glyph.Plus, delegate { AddRow(); }, true);
+            Tool("Delete rows", Glyph.Trash, delegate { DeleteRows(); }, true);
+            Tool("Summary info", Glyph.Info, delegate { EditSummary(); }, true);
+            Tool("Export table...", Glyph.Upload, delegate { ExportTable(); }, true);
+            Tool("Import tables...", Glyph.Download, delegate { ImportTables(); }, true);
+            Tool("Drop table", Glyph.Close, delegate { DropTable(); }, true);
+            Control toolRow = Parts.Wrap(toolButtons.ToArray());
+            toolRow.Dock = DockStyle.Top;
+            toolRow.Margin = new Padding(0);
 
             info.Dock = DockStyle.Top;
-            info.Height = 24;
+            info.Height = Dpi.S(30);
+            info.Padding = new Padding(Dpi.S(2), 0, 0, 0);
             info.TextAlign = ContentAlignment.MiddleLeft;
-            info.ForeColor = SystemColors.GrayText;
+            info.Tag = "muted";
             info.Text = "Open an MSI, or drop one on the window. Changes go to a working copy until you save.";
 
             tables.Dock = DockStyle.Fill;
             tables.IntegralHeight = false;
-            tables.SelectedIndexChanged += delegate { if (tables.SelectedItem != null) LoadTable((string)tables.SelectedItem); };
+            tables.BorderStyle = BorderStyle.None;
+            tables.SelectedIndexChanged += delegate { if (db != null && tables.SelectedItem != null) LoadTable((string)tables.SelectedItem); };
 
             grid.Dock = DockStyle.Fill;
             grid.AllowUserToAddRows = false;
@@ -65,7 +71,6 @@ namespace PackVice
             grid.RowHeadersWidth = 24;
             grid.SelectionMode = DataGridViewSelectionMode.RowHeaderSelect;
             grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.DisplayedCells;
-            grid.BackgroundColor = SystemColors.Window;
             grid.BorderStyle = BorderStyle.None;
             grid.DataError += delegate (object s, DataGridViewDataErrorEventArgs e) { e.ThrowException = false; };
             grid.KeyDown += delegate (object s, KeyEventArgs e) { if (e.KeyCode == Keys.Delete && grid.SelectedRows.Count > 0 && !grid.IsCurrentCellInEditMode) { DeleteRows(); e.Handled = true; } };
@@ -85,12 +90,12 @@ namespace PackVice
             Label fl = new Label();
             fl.Text = "Filter";
             fl.Dock = DockStyle.Left;
-            fl.Width = 44;
+            fl.Width = Dpi.S(48);
             fl.TextAlign = ContentAlignment.MiddleLeft;
             Panel fp = new Panel();
             fp.Dock = DockStyle.Top;
-            fp.Height = 28;
-            fp.Padding = new Padding(4, 3, 0, 3);
+            fp.Height = Dpi.S(32);
+            fp.Padding = new Padding(Dpi.S(4), Dpi.S(3), Dpi.S(4), Dpi.S(3));
             fp.Controls.Add(filter);
             fp.Controls.Add(fl);
 
@@ -102,32 +107,141 @@ namespace PackVice
             SplitContainer split = new SplitContainer();
             split.Dock = DockStyle.Fill;
             split.FixedPanel = FixedPanel.Panel1;
-            split.Panel1.Controls.Add(tables);
-            split.Panel2.Controls.Add(right);
-            split.SplitterDistance = 210;
+            split.Panel1.Padding = new Padding(0, 0, Dpi.S(6), 0);
+            split.Panel2.Padding = new Padding(Dpi.S(6), 0, 0, 0);
+            split.Panel1.Controls.Add(new PanelCard(tables));
+            split.Panel2.Controls.Add(new PanelCard(right));
+            split.SplitterWidth = 1;
+            bool placed = false;
+            split.SizeChanged += delegate
+            {
+                if (placed || split.Width < Dpi.S(500)) return;
+                placed = true;
+                try { split.SplitterDistance = Dpi.S(220); } catch (Exception) { }
+            };
 
-            Controls.Add(split);
-            Controls.Add(info);
-            Controls.Add(tools);
+            Body.Controls.Add(split);
+            Body.Controls.Add(info);
+            Body.Controls.Add(toolRow);
             UpdateUi();
         }
 
-        void Tool(string text, EventHandler click, bool requiresDb)
+        void Tool(string text, Glyph glyph, EventHandler click, bool requiresDb)
         {
-            ToolStripButton b = new ToolStripButton(text);
+            FlatButton b = Parts.Side(text, glyph, null);
             b.Click += click;
-            tools.Items.Add(b);
+            toolButtons.Add(b);
             if (requiresDb) needsDb.Add(b);
         }
 
         void UpdateUi()
         {
-            foreach (ToolStripItem i in needsDb) i.Enabled = db != null;
+            foreach (FlatButton i in needsDb) { i.Enabled = db != null; i.Invalidate(); }
+            if (saveButton != null)
+            {
+                saveButton.Enabled = db != null;
+                checksButton.Enabled = db != null;
+                compareButton.Enabled = db != null;
+                saveButton.Invalidate();
+                checksButton.Invalidate();
+                compareButton.Invalidate();
+            }
             if (db == null) return;
             StringBuilder sb = new StringBuilder(Path.GetFileName(originalPath));
             if (applied.Count > 0) sb.Append("  +  " + string.Join(", ", applied.ConvertAll(Path.GetFileName)));
             if (dirty) sb.Append("  (changed, not saved)");
             info.Text = sb.ToString();
+        }
+
+        protected override void OnThemeChanged(Theme t)
+        {
+            Parts.FixGrid(grid);
+            tables.BorderStyle = BorderStyle.None;
+        }
+
+        // A handoff may name a table to show (the second path of an Open handoff).
+        public override void Receive(Handoff h)
+        {
+            if (h != null && h.Action == HandoffActions.Open && h.Paths != null && h.Paths.Length > 1 && !string.IsNullOrEmpty(h.Paths[0]))
+            {
+                string table0 = h.Paths[1];
+                Open(h.Paths[0]);
+                if (db != null && tables.Items.IndexOf(table0) >= 0) tables.SelectedIndex = tables.Items.IndexOf(table0);
+                return;
+            }
+            base.Receive(h);
+        }
+
+        public override List<PageCommand> Commands()
+        {
+            List<PageCommand> l = new List<PageCommand>();
+            l.Add(new PageCommand("Open an MSI", "Choose an MSI or MST to edit", delegate { OpenDialog(); }));
+            string[] names = { "Save", "Save as MSI", "Apply MST", "Save as MST", "Run checks", "Compare with another MSI", "Add row", "Delete rows", "Edit summary information" };
+            Action[] runs = {
+                delegate { Save(originalPath); }, delegate { SaveAs(); }, delegate { ApplyMst(); }, delegate { SaveMst(); },
+                delegate { RunChecks(); }, delegate { CompareWith(); }, delegate { AddRow(); }, delegate { DeleteRows(); }, delegate { EditSummary(); } };
+            for (int i = 0; i < names.Length; i++)
+            {
+                PageCommand c = new PageCommand(names[i], "MSI editor", runs[i]);
+                c.Enabled = db != null;
+                l.Add(c);
+            }
+            return l;
+        }
+
+        // The saved file is what the checks and the comparison read, so changes that are not saved are offered first.
+        bool SavedForRead()
+        {
+            if (db == null) return false;
+            if (!dirty) return true;
+            DialogResult r = MessageBox.Show(FindForm(), "Save the changes to " + Path.GetFileName(originalPath) + " first, so the result includes them?\r\n\r\nChoose No to use the saved file as it is.",
+                AppInfo.Name, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            if (r == DialogResult.Cancel) return false;
+            if (r == DialogResult.Yes) return Save(originalPath);
+            return true;
+        }
+
+        void RunChecks()
+        {
+            if (!SavedForRead()) return;
+            Go(PageIds.MsiCompare, Handoff.ForPaths(HandoffActions.Check, new string[] { originalPath }));
+        }
+
+        void CompareWith()
+        {
+            if (!SavedForRead()) return;
+            using (OpenFileDialog d = new OpenFileDialog())
+            {
+                d.Title = "Choose the MSI to compare " + Path.GetFileName(originalPath) + " with";
+                d.Filter = "Windows Installer (*.msi)|*.msi";
+                d.InitialDirectory = Path.GetDirectoryName(originalPath);
+                if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
+                Go(PageIds.MsiCompare, Handoff.ForPaths(HandoffActions.Compare, new string[] { originalPath, d.FileName }));
+            }
+        }
+
+        // Made-up table for screenshots. There is no database behind it.
+        public override void Shot(ShotRequest r)
+        {
+            tables.Items.Clear();
+            foreach (string t in new string[] { "Component", "Directory", "Feature", "File", "InstallExecuteSequence", "Media", "Property", "Upgrade" }) tables.Items.Add(t);
+            DataTable dt = new DataTable("Property");
+            dt.Columns.Add("Property");
+            dt.Columns.Add("Value");
+            string[][] rows = {
+                new string[] { "ALLUSERS", "1" }, new string[] { "Manufacturer", "Example Software" }, new string[] { "ProductCode", "{3C5A1F10-4B7E-4D2A-9E61-0A1B2C3D4E5F}" },
+                new string[] { "ProductName", "Example Notes" }, new string[] { "ProductVersion", "4.2.1" }, new string[] { "UpgradeCode", "{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}" } };
+            foreach (string[] x in rows) dt.Rows.Add(x[0], x[1]);
+            tables.SelectedIndex = 6;
+            grid.DataBindingComplete += delegate
+            {
+                if (grid.Columns.Count < 2) return;
+                grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
+                grid.Columns[0].Width = Dpi.S(180);
+                grid.Columns[1].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+            };
+            grid.DataSource = dt;
+            info.Text = "ExampleNotes-4.2.1.msi";
         }
 
         public override bool CanOpen(string p) { return p.EndsWith(".msi", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".mst", StringComparison.OrdinalIgnoreCase); }
@@ -166,7 +280,7 @@ namespace PackVice
 
         bool OpenMsi(string p)
         {
-            if (!ConfirmClose()) return false;
+            if (!ConfirmLeave()) return false;
             CloseDb();
             string work = Path.Combine(Path.GetTempPath(), "PackVice", "edit-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);
@@ -197,7 +311,7 @@ namespace PackVice
             table = null;
         }
 
-        public bool ConfirmClose()
+        public override bool ConfirmLeave()
         {
             if (db == null || !dirty) return true;
             DialogResult r = MessageBox.Show(FindForm(), "Save the changes to " + Path.GetFileName(originalPath) + "?\r\n\r\nChoose No to discard them.",

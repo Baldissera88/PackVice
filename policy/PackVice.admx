@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <policyNamespaces>
+    <target prefix="packvice" namespace="Baldissera88.Policies.PackVice" />
+    <using prefix="windows" namespace="Microsoft.Policies.Windows" />
+  </policyNamespaces>
+  <resources minRequiredRevision="1.0" />
+  <supportedOn>
+    <definitions>
+      <definition name="SUPPORTED_PackVice_3_0" displayName="$(string.SUPPORTED_PackVice_3_0)" />
+    </definitions>
+  </supportedOn>
+  <categories>
+    <category name="PackVice" displayName="$(string.PackVice)" />
+  </categories>
+  <policies>
+    <policy name="DisableUpdateCheck" class="Machine" displayName="$(string.DisableUpdateCheck)" explainText="$(string.DisableUpdateCheck_Help)" key="Software\Policies\PackVice" valueName="DisableUpdateCheck">
+      <parentCategory ref="PackVice" />
+      <supportedOn ref="SUPPORTED_PackVice_3_0" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+    <policy name="DisableUsageData" class="Machine" displayName="$(string.DisableUsageData)" explainText="$(string.DisableUsageData_Help)" key="Software\Policies\PackVice" valueName="DisableUsageData">
+      <parentCategory ref="PackVice" />
+      <supportedOn ref="SUPPORTED_PackVice_3_0" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+    <policy name="DisableGraphSignIn" class="Machine" displayName="$(string.DisableGraphSignIn)" explainText="$(string.DisableGraphSignIn_Help)" key="Software\Policies\PackVice" valueName="DisableGraphSignIn">
+      <parentCategory ref="PackVice" />
+      <supportedOn ref="SUPPORTED_PackVice_3_0" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+    <policy name="GraphClientId" class="Machine" displayName="$(string.GraphClientId)" explainText="$(string.GraphClientId_Help)" presentation="$(presentation.GraphClientId)" key="Software\Policies\PackVice">
+      <parentCategory ref="PackVice" />
+      <supportedOn ref="SUPPORTED_PackVice_3_0" />
+      <elements>
+        <text id="GraphClientId" valueName="GraphClientId" required="true" />
+      </elements>
+    </policy>
+    <policy name="GraphTenant" class="Machine" displayName="$(string.GraphTenant)" explainText="$(string.GraphTenant_Help)" presentation="$(presentation.GraphTenant)" key="Software\Policies\PackVice">
+      <parentCategory ref="PackVice" />
+      <supportedOn ref="SUPPORTED_PackVice_3_0" />
+      <elements>
+        <text id="GraphTenant" valueName="GraphTenant" required="true" />
+      </elements>
+    </policy>
+    <policy name="DisableWinget" class="Machine" displayName="$(string.DisableWinget)" explainText="$(string.DisableWinget_Help)" key="Software\Policies\PackVice" valueName="DisableWinget">
+      <parentCategory ref="PackVice" />
+      <supportedOn ref="SUPPORTED_PackVice_3_0" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+    <policy name="DisablePsadtDownload" class="Machine" displayName="$(string.DisablePsadtDownload)" explainText="$(string.DisablePsadtDownload_Help)" key="Software\Policies\PackVice" valueName="DisablePsadtDownload">
+      <parentCategory ref="PackVice" />
+      <supportedOn ref="SUPPORTED_PackVice_3_0" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+    <policy name="LibraryFolder" class="Machine" displayName="$(string.LibraryFolder)" explainText="$(string.LibraryFolder_Help)" presentation="$(presentation.LibraryFolder)" key="Software\Policies\PackVice">
+      <parentCategory ref="PackVice" />
+      <supportedOn ref="SUPPORTED_PackVice_3_0" />
+      <elements>
+        <text id="LibraryFolder" valueName="LibraryFolder" required="true" />
+      </elements>
+    </policy>
+    <policy name="DisableSandboxNetworking" class="Machine" displayName="$(string.DisableSandboxNetworking)" explainText="$(string.DisableSandboxNetworking_Help)" key="Software\Policies\PackVice" valueName="DisableSandboxNetworking">
+      <parentCategory ref="PackVice" />
+      <supportedOn ref="SUPPORTED_PackVice_3_0" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+  </policies>
+</policyDefinitions>

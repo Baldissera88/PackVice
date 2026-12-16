@@ -1,0 +1,685 @@
+namespace PackVice
+{
+    using System;
+    using System.Collections.Generic;
+    using System.Drawing;
+    using System.Globalization;
+    using System.IO;
+    using System.Text;
+    using System.Windows.Forms;
+
+    // Installs and uninstalls a package in Windows Sandbox and shows what happened.
+    public class SandboxPage : ToolPage
+    {
+        static readonly string[] StepNames = { "Install", "Detection after the install", "Uninstall", "Detection after the uninstall" };
+
+        readonly Label banner = new Label();
+        readonly Button copyCommand;
+        readonly Button recheck;
+        readonly TextBox source = Ui.Text("");
+        readonly TextBox intunewin = Ui.Text("");
+        readonly TextBox setup = Ui.Text("");
+        readonly TextBox install = Ui.Text("");
+        readonly TextBox uninstall = Ui.Text("");
+        readonly TextBox rules = new TextBox();
+        readonly Label rulesNote = LocalUi.Muted("");
+        readonly NumericUpDown memory;
+        readonly CheckBox networking = Ui.Check("Turn on networking", true);
+        readonly CheckBox asSystem = Ui.Check("Run as SYSTEM, like Intune", true);
+        readonly CheckBox bit32 = Ui.Check("Run the commands as 32-bit, like the Intune Management Extension", true);
+        readonly NumericUpDown timeout;
+        readonly CheckBox testUninstall = Ui.Check("Test the uninstall", true);
+        readonly CheckBox closeWhenDone = Ui.Check("Close the sandbox when the test is done", false);
+        readonly FlatButton start;
+        readonly ListView steps = new ListView();
+        readonly Label live = new Label();
+        CardStack cards;
+
+        readonly Label verdict = new Label();
+        readonly Label problemsText = new Label();
+        readonly ListView results = new ListView();
+        readonly ListView arp = new ListView();
+        readonly ListView logs = new ListView();
+        readonly Button useRule;
+        readonly Button useUninstall;
+        readonly Button handBack;
+        readonly Button openLog;
+        readonly Button openInLogVice;
+        readonly Button openFolder;
+
+        AppPackage pkg;
+        string from;
+        SandboxStatus status = SandboxStatus.Ready;
+        string statusCopy;
+        bool statusKnown;
+        SandboxRun run;
+        SandboxWatch watch;
+        SandboxReport report;
+
+        public override string Id { get { return PageIds.Sandbox; } }
+        public override string Title { get { return "Test in Sandbox"; } }
+        public override string Hint { get { return "Install and uninstall an app in a clean Windows Sandbox, check its detection rule and read the logs."; } }
+
+        public SandboxPage()
+        {
+            SandboxOptions d = SandboxOptions.FromSettings();
+            memory = LocalUi.Number(2048, 65536, d.MemoryMB, 120);
+            memory.Increment = 512;
+            timeout = LocalUi.Number(1, 240, d.TimeoutMinutes, 120);
+            networking.Checked = d.Networking;
+            asSystem.Checked = d.AsSystem;
+            bit32.Checked = d.Run32Bit;
+            closeWhenDone.Checked = d.CloseWhenDone;
+            if (Policy.IsOn(PolicyNames.DisableSandboxNetworking))
+            {
+                networking.Checked = false;
+                networking.Enabled = false;
+            }
+
+            start = LocalUi.Head("Start test", Glyph.Sandbox, true, delegate { Start(); });
+            AddHeadButton(start);
+
+            CardStack stack = new CardStack();
+            FieldGrid g = stack.Section("Windows Sandbox");
+            banner.AutoSize = true;
+            banner.MaximumSize = new Size(Dpi.S(900), 0);
+            banner.Margin = new Padding(0, 2, 0, 6);
+            g.Full(banner);
+            copyCommand = Ui.Button("Copy the command", delegate { if (statusCopy != null) Menus.Copy(statusCopy); });
+            recheck = Ui.Button("Check again", delegate { CheckSandbox(); });
+            g.Full(Ui.Row(copyCommand, recheck));
+
+            g = stack.Section("What to test");
+            g.Add("Source folder", source, Ui.BrowseFolder(source));
+            g.Add("Or an .intunewin file", intunewin, Ui.BrowseFile(intunewin, "Intune packages (*.intunewin)|*.intunewin", false));
+            g.Add("Setup file", setup);
+            g.Add("Install command", install);
+            g.Add("Uninstall command", uninstall);
+            rules.Multiline = true;
+            rules.ReadOnly = true;
+            rules.Height = Dpi.S(64);
+            rules.ScrollBars = ScrollBars.Vertical;
+            g.Add("Detection rules", rules);
+            g.Full(rulesNote);
+
+            g = stack.Section("Options");
+            g.Add("Memory (MB)", memory);
+            Narrow(memory);
+            g.Add(null, networking);
+            g.Add(null, asSystem);
+            g.Add(null, bit32);
+            g.Add("Time limit per step (minutes)", timeout);
+            Narrow(timeout);
+            g.Add(null, testUninstall);
+            g.Add(null, closeWhenDone);
+            g.Note("The package folder is shared with the sandbox read-only. PackVice never changes it. The defaults are in Settings.");
+
+            g = stack.Section("Progress");
+            live.AutoSize = true;
+            live.Tag = "muted";
+            live.Text = "No test is running.";
+            g.Full(live);
+            Setup(steps, 4, 120);
+            steps.Columns.Add("Step", Dpi.S(230));
+            steps.Columns.Add("State", Dpi.S(160));
+            steps.Columns.Add("Result", Dpi.S(220));
+            foreach (string n in StepNames) steps.Items.Add(new ListViewItem(new string[] { n, "Waiting", "" }));
+            g.Full(steps);
+
+            g = stack.Section("Report");
+            verdict.AutoSize = true;
+            verdict.Font = Fonts.UiSemibold;
+            verdict.Text = "No report yet.";
+            g.Full(verdict);
+            problemsText.AutoSize = true;
+            problemsText.MaximumSize = new Size(Dpi.S(900), 0);
+            problemsText.Visible = false;
+            g.Full(problemsText);
+            Setup(results, 4, 120);
+            results.Columns.Add("Step", Dpi.S(230));
+            results.Columns.Add("Exit code", Dpi.S(80));
+            results.Columns.Add("Meaning", Dpi.S(380));
+            results.Columns.Add("Seconds", Dpi.S(70));
+            g.Full(results);
+
+            g = stack.Section("New uninstall entries");
+            Setup(arp, 3, 100);
+            arp.Columns.Add("Name", Dpi.S(220));
+            arp.Columns.Add("Version", Dpi.S(90));
+            arp.Columns.Add("Key", Dpi.S(420));
+            g.Full(arp);
+            useRule = Ui.Button("Use as detection rule", delegate { UseAsRule(); });
+            useUninstall = Ui.Button("Use uninstall command", delegate { UseAsUninstall(); });
+            handBack = Ui.Button("Hand the package back", delegate { HandBack(); });
+            g.Full(Ui.Row(useRule, useUninstall, handBack));
+
+            g = stack.Section("Logs");
+            Setup(logs, 1, 90);
+            logs.Columns.Add("File", Dpi.S(640));
+            logs.DoubleClick += delegate { OpenSelectedLog(); };
+            g.Full(logs);
+            openLog = Ui.Button("Open", delegate { OpenSelectedLog(); });
+            openInLogVice = Ui.Button("Open in LogVice", delegate { OpenInLogVice(); });
+            openFolder = Ui.Button("Open the results folder", delegate { OpenResults(); });
+            g.Full(Ui.Row(openLog, openInLogVice, openFolder));
+            Body.Controls.Add(stack);
+            cards = stack;
+
+            arp.SelectedIndexChanged += delegate { UpdateButtons(); };
+            logs.SelectedIndexChanged += delegate { UpdateButtons(); };
+            UpdateButtons();
+            ShowRules();
+        }
+
+        // A number box keeps its own width and does not stretch over the row.
+        static void Narrow(NumericUpDown n)
+        {
+            n.Dock = DockStyle.None;
+            n.Anchor = AnchorStyles.Left;
+            n.Width = Dpi.S(120);
+        }
+
+        static void Setup(ListView l, int columns, int height)
+        {
+            l.View = System.Windows.Forms.View.Details;
+            l.FullRowSelect = true;
+            l.HideSelection = false;
+            l.MultiSelect = false;
+            l.Height = Dpi.S(height);
+            l.Dock = DockStyle.Fill;
+        }
+
+        // --- the package ---
+
+        public override bool CanOpen(string path)
+        {
+            return Directory.Exists(path) || (File.Exists(path) && path.EndsWith(".intunewin", StringComparison.OrdinalIgnoreCase));
+        }
+
+        public override void Open(string path)
+        {
+            if (Directory.Exists(path)) source.Text = path;
+            else if (path != null && path.EndsWith(".intunewin", StringComparison.OrdinalIgnoreCase)) intunewin.Text = path;
+        }
+
+        public override void Receive(Handoff h)
+        {
+            if (h == null) return;
+            if (h.Package != null)
+            {
+                pkg = h.Package.Clone();
+                from = h.From;
+                source.Text = pkg.SourceFolder ?? "";
+                intunewin.Text = pkg.IntuneWinPath ?? "";
+                setup.Text = pkg.SetupFile ?? "";
+                install.Text = pkg.InstallCommand ?? "";
+                uninstall.Text = pkg.UninstallCommand ?? "";
+                ShowRules();
+                UpdateButtons();
+                Log("Ready to test " + (pkg.Name ?? "the package") + ".");
+            }
+            else if (h.Path != null) Open(h.Path);
+        }
+
+        AppPackage BuildPackage()
+        {
+            AppPackage p = pkg != null ? pkg.Clone() : new AppPackage();
+            p.SourceFolder = source.Text.Trim().Trim('"');
+            p.IntuneWinPath = intunewin.Text.Trim().Trim('"');
+            p.SetupFile = setup.Text.Trim();
+            p.InstallCommand = install.Text.Trim();
+            p.UninstallCommand = uninstall.Text.Trim();
+            if (p.SourceFolder.Length == 0) p.SourceFolder = null;
+            if (p.IntuneWinPath.Length == 0) p.IntuneWinPath = null;
+            pkg = p;
+            return p;
+        }
+
+        void ShowRules()
+        {
+            StringBuilder sb = new StringBuilder();
+            if (pkg != null) foreach (AppRule r in pkg.Detection) sb.Append(RuleSummary(r)).Append("\r\n");
+            rules.Text = sb.ToString();
+            rulesNote.Text = pkg == null || pkg.Detection.Count == 0
+                ? "There is no detection rule yet. The test still runs. Afterwards, use one of the new uninstall entries as the rule. Rules are edited on Intune package and Publish to Intune."
+                : "All rules must match, like in Intune. Rules are edited on Intune package and Publish to Intune.";
+        }
+
+        public static string RuleSummary(AppRule r)
+        {
+            switch (r.Kind)
+            {
+                case RuleKind.MsiProductCode: return "MSI product code " + r.ProductCode;
+                case RuleKind.File: return "File: " + (r.Path ?? "") + "\\" + (r.FileOrFolder ?? "") + " " + r.FileCheck;
+                case RuleKind.Registry: return InstalledAppsPage.RuleText(r);
+                default: return "Script: " + (r.DisplayName ?? "detection script");
+            }
+        }
+
+        SandboxOptions BuildOptions(AppPackage p)
+        {
+            SandboxOptions o = new SandboxOptions();
+            o.Package = p;
+            o.MemoryMB = (int)memory.Value;
+            o.Networking = networking.Checked;
+            o.AsSystem = asSystem.Checked;
+            o.Run32Bit = bit32.Checked;
+            o.TimeoutMinutes = (int)timeout.Value;
+            o.TestUninstall = testUninstall.Checked;
+            o.CloseWhenDone = closeWhenDone.Checked;
+            return o;
+        }
+
+        // --- availability ---
+
+        public override void Activate(ShellContext ctx, string state)
+        {
+            base.Activate(ctx, state);
+            if (!statusKnown)
+            {
+                statusKnown = true;
+                if (Host != null && Host.IsShot) ShowStatus(SandboxStatus.Ready);
+                else CheckSandbox();
+            }
+        }
+
+        void CheckSandbox()
+        {
+            SandboxFacts f = null;
+            Run("Checking Windows Sandbox", delegate () { f = SandboxCheck.ReadFacts(); }, delegate () { ShowStatus(SandboxCheck.Evaluate(f)); });
+        }
+
+        void ShowStatus(SandboxStatus s)
+        {
+            status = s;
+            string text = SandboxCheck.Explain(s, out statusCopy);
+            banner.Text = text;
+            banner.Tag = s == SandboxStatus.Ready ? null : "warn";
+            if (Theme != null) banner.ForeColor = s == SandboxStatus.Ready ? Theme.Text : Theme.WarnFg;
+            copyCommand.Visible = statusCopy != null;
+        }
+
+        protected override void OnThemeChanged(Theme t)
+        {
+            banner.ForeColor = status == SandboxStatus.Ready ? t.Text : t.WarnFg;
+            if (cards != null) cards.Recolor(t.Card);
+        }
+
+        // --- the run ---
+
+        void Start()
+        {
+            if (watch != null && !watch.IsFinished)
+            {
+                Log("A test is already running. Close the sandbox or wait for it to finish.");
+                return;
+            }
+            AppPackage p = BuildPackage();
+            if (string.IsNullOrEmpty(p.InstallCommand)) { Error(new InvalidOperationException("Enter the install command first.")); return; }
+            SandboxOptions o = BuildOptions(p);
+            SandboxFacts facts = null;
+            SandboxRun prepared = null;
+            SandboxStatus now = SandboxStatus.Ready;
+            Run("Preparing the sandbox", delegate (IJob j)
+            {
+                facts = SandboxCheck.ReadFacts();
+                now = SandboxCheck.Evaluate(facts);
+                if (now != SandboxStatus.Ready) return;
+                prepared = SandboxRunner.Prepare(o, null, j.Log);
+            }, delegate ()
+            {
+                ShowStatus(now);
+                if (now != SandboxStatus.Ready || prepared == null)
+                {
+                    string copy;
+                    Ui.Notify(FindForm(), SandboxCheck.Explain(now, out copy), AppInfo.Name);
+                    return;
+                }
+                Launch(prepared, o);
+            });
+        }
+
+        void Launch(SandboxRun r, SandboxOptions o)
+        {
+            try { SandboxRunner.Start(r); }
+            catch (Exception ex) { Error(ex); return; }
+            if (watch != null) watch.Dispose();
+            run = r;
+            report = null;
+            Usage.Count(UsageCounters.SandboxRun);
+            ClearReport();
+            ResetSteps(o.TestUninstall && !string.IsNullOrEmpty(pkg.UninstallCommand));
+            live.Text = "Windows Sandbox is starting. This can take a minute.";
+            start.Enabled = false;
+            watch = new SandboxWatch(r.ResultsFolder, o.TimeoutMinutes);
+            watch.Progress += delegate (SandboxLive l) { OnUi(delegate { ShowLive(l); }); };
+            watch.Finished += delegate (SandboxReport rep) { OnUi(delegate { Finish(rep); }); };
+            watch.Start();
+            Log("Windows Sandbox started. Results: " + r.ResultsFolder);
+        }
+
+        void OnUi(MethodInvoker m)
+        {
+            try
+            {
+                if (IsDisposed) return;
+                if (IsHandleCreated) BeginInvoke(m);
+            }
+            catch (Exception) { }
+        }
+
+        bool uninstallRows = true;
+
+        void ResetSteps(bool withUninstall)
+        {
+            uninstallRows = withUninstall;
+            for (int i = 0; i < steps.Items.Count; i++)
+            {
+                steps.Items[i].SubItems[1].Text = i >= 2 && !withUninstall ? "Skipped" : "Waiting";
+                steps.Items[i].SubItems[2].Text = "";
+            }
+        }
+
+        static int StepIndex(string step)
+        {
+            switch (step)
+            {
+                case "install": return 0;
+                case "detect-install": return 1;
+                case "arp-after": return 2;
+                case "uninstall": return 2;
+                case "detect-uninstall": return 3;
+                case "logs":
+                case "done": return 4;
+            }
+            return -1;
+        }
+
+        void ShowLive(SandboxLive l)
+        {
+            live.Text = l.Text + (l.Step == "done" ? "." : "...");
+            int cur = StepIndex(l.Step);
+            for (int i = 0; i < steps.Items.Count; i++)
+            {
+                if (i >= 2 && !uninstallRows) continue;
+                string state = i < cur ? "Done" : (i == cur && l.Step != "arp-after" ? "Running" : "Waiting");
+                steps.Items[i].SubItems[1].Text = state;
+            }
+        }
+
+        void Finish(SandboxReport rep)
+        {
+            report = rep;
+            start.Enabled = true;
+            SandboxVerdict v = rep.Verdict(pkg != null ? pkg.ReturnCodes : null);
+            ShowReport(rep, v);
+            Usage.Count(v.Outcome == SandboxOutcome.Passed ? UsageCounters.SandboxPassed : UsageCounters.SandboxFailed);
+            string text = "Sandbox test: " + v.Headline.ToLowerInvariant() + ".";
+            Log(text);
+            if (Host != null) Host.Note(text);
+        }
+
+        void ClearReport()
+        {
+            verdict.Text = "The test is running.";
+            problemsText.Visible = false;
+            results.Items.Clear();
+            arp.Items.Clear();
+            logs.Items.Clear();
+            UpdateButtons();
+        }
+
+        void ShowReport(SandboxReport rep, SandboxVerdict v)
+        {
+            verdict.Text = v.Headline;
+            Theme t = Theme;
+            if (t != null) verdict.ForeColor = v.Outcome == SandboxOutcome.Passed ? t.Text : t.WarnFg;
+            StringBuilder sb = new StringBuilder();
+            foreach (string p in v.Problems) sb.Append(p).Append("\r\n");
+            foreach (string n in v.Notes) sb.Append(n).Append("\r\n");
+            problemsText.Text = sb.ToString().TrimEnd();
+            problemsText.Visible = sb.Length > 0;
+            results.Items.Clear();
+            List<ReturnCode> codes = pkg != null ? pkg.ReturnCodes : null;
+            string[] names = { "install", "detect-install", "uninstall", "detect-uninstall" };
+            for (int i = 0; i < names.Length; i++)
+            {
+                SandboxStep s = rep.Step(names[i]);
+                if (s == null) continue;
+                string code = "", meaning;
+                if (s.IsDetect) meaning = s.Detected == true ? "Detected" : "Not detected";
+                else if (s.TimedOut) meaning = "Stopped after the time limit";
+                else if (s.ExitCode.HasValue)
+                {
+                    code = s.ExitCode.Value.ToString(CultureInfo.InvariantCulture);
+                    meaning = SandboxReport.Meaning(s.ExitCode.Value, codes);
+                }
+                else meaning = "No exit code";
+                if (s.IsDetect && s.ExitCode.HasValue) code = s.ExitCode.Value.ToString(CultureInfo.InvariantCulture);
+                results.Items.Add(new ListViewItem(new string[] { StepNames[i], code, meaning, s.Seconds > 0 ? s.Seconds.ToString("0", CultureInfo.InvariantCulture) : "" }));
+                if (i < steps.Items.Count)
+                {
+                    steps.Items[i].SubItems[1].Text = "Done";
+                    steps.Items[i].SubItems[2].Text = meaning;
+                }
+            }
+            arp.Items.Clear();
+            foreach (SandboxArpEntry e in rep.ArpNew)
+            {
+                ListViewItem it = new ListViewItem(new string[] { e.DisplayName ?? "", e.DisplayVersion ?? "", e.KeyPath });
+                it.Tag = e;
+                arp.Items.Add(it);
+            }
+            logs.Items.Clear();
+            foreach (string l in rep.Logs)
+            {
+                ListViewItem it = new ListViewItem(l);
+                it.Tag = l;
+                logs.Items.Add(it);
+            }
+            live.Text = rep.Done ? "The test is done." : "The test did not finish.";
+            UpdateButtons();
+        }
+
+        // --- report actions ---
+
+        void UpdateButtons()
+        {
+            bool entry = arp.SelectedItems.Count > 0;
+            useRule.Enabled = entry && pkg != null;
+            useUninstall.Enabled = entry && pkg != null;
+            handBack.Visible = from != null;
+            handBack.Enabled = pkg != null;
+            if (from != null)
+            {
+                PageInfo pi = PageRegistry.Find(from);
+                handBack.Text = "Hand the package back to " + (pi != null ? pi.Title : "the page");
+            }
+            openLog.Enabled = logs.SelectedItems.Count > 0;
+            openInLogVice.Enabled = logs.SelectedItems.Count > 0 && LogViceLink.Find() != null;
+            openFolder.Enabled = run != null;
+        }
+
+        SandboxArpEntry SelectedEntry()
+        {
+            return arp.SelectedItems.Count > 0 ? arp.SelectedItems[0].Tag as SandboxArpEntry : null;
+        }
+
+        void UseAsRule()
+        {
+            SandboxArpEntry e = SelectedEntry();
+            if (e == null || pkg == null) return;
+            string note;
+            AppRule r = InstalledAppRules.Detection(e.ToInstalledApp(), out note);
+            if (r == null) return;
+            pkg.Detection.Clear();
+            pkg.Detection.Add(r);
+            ShowRules();
+            Log("The detection rule is now: " + RuleSummary(r));
+            if (Host != null) Host.Note("The detection rule is replaced.");
+        }
+
+        void UseAsUninstall()
+        {
+            SandboxArpEntry e = SelectedEntry();
+            if (e == null || pkg == null) return;
+            string note;
+            string cmd = UninstallGuess.For(e.ToInstalledApp(), out note);
+            if (cmd == null) { Log(note); return; }
+            uninstall.Text = cmd;
+            pkg.UninstallCommand = cmd;
+            Log("The uninstall command is now: " + cmd + (note != null ? " (" + note + ")" : ""));
+        }
+
+        void HandBack()
+        {
+            if (from == null || pkg == null) return;
+            AppPackage p = BuildPackage().Clone();
+            if (!Go(from, Handoff.ForPackage(HandoffActions.Prefill, p))) Log("That page is not available in this build.");
+        }
+
+        void OpenSelectedLog()
+        {
+            if (logs.SelectedItems.Count == 0 || report == null) return;
+            string path = report.LogPath((string)logs.SelectedItems[0].Tag);
+            string err = LocalUi.OpenFolder(path);
+            if (err != null) Log("Could not open the log: " + err);
+        }
+
+        void OpenInLogVice()
+        {
+            if (logs.SelectedItems.Count == 0 || report == null) return;
+            string exe = LogViceLink.Find();
+            if (exe == null) { Log("LogVice was not found."); return; }
+            try { LogViceLink.Open(exe, report.LogPath((string)logs.SelectedItems[0].Tag)); }
+            catch (Exception ex) { Error(ex); }
+        }
+
+        void OpenResults()
+        {
+            if (run == null) return;
+            string err = LocalUi.OpenFolder(run.ResultsFolder);
+            if (err != null) Log("Could not open the folder: " + err);
+        }
+
+        // --- commands and screenshots ---
+
+        public override List<PageCommand> Commands()
+        {
+            List<PageCommand> l = new List<PageCommand>();
+            l.Add(new PageCommand("Start the sandbox test", "Install and uninstall in Windows Sandbox", delegate { Start(); }));
+            l.Add(new PageCommand("Check Windows Sandbox again", "Is it turned on and free?", delegate { CheckSandbox(); }));
+            PageCommand copy = new PageCommand("Copy the command that turns on Windows Sandbox", SandboxCheck.EnableCommand, delegate { Menus.Copy(SandboxCheck.EnableCommand); });
+            l.Add(copy);
+            PageCommand folder = new PageCommand("Open the results folder", "Of the last test", delegate { OpenResults(); });
+            folder.Enabled = run != null;
+            l.Add(folder);
+            return l;
+        }
+
+        public override void Shot(ShotRequest r)
+        {
+            AppPackage p = new AppPackage();
+            p.Name = "Example Notes";
+            p.SourceFolder = @"C:\Packages\Example Notes";
+            p.SetupFile = "ExampleNotes.msi";
+            p.InstallCommand = "msiexec /i \"ExampleNotes.msi\" /qn /norestart";
+            p.UninstallCommand = "msiexec /x {6F1C2A40-5B7D-4E19-9A3C-0D8E1F2B3C4D} /qn /norestart";
+            p.Detection.Add(AppRule.MsiCode("{6F1C2A40-5B7D-4E19-9A3C-0D8E1F2B3C4D}"));
+            Handoff h = Handoff.ForPackage(HandoffActions.Test, p);
+            h.From = PageIds.IntunePackage;
+            Receive(h);
+            ShowStatus(SandboxStatus.Ready);
+            SandboxReport rep = new SandboxReport();
+            rep.Valid = true;
+            rep.Done = true;
+            rep.Steps.Add(DemoStep("install", 0, 38));
+            SandboxStep di = new SandboxStep();
+            di.Name = "detect-install";
+            di.Detected = false;
+            di.ExitCode = 1;
+            rep.Steps.Add(di);
+            rep.Steps.Add(DemoStep("uninstall", 0, 21));
+            SandboxStep du = new SandboxStep();
+            du.Name = "detect-uninstall";
+            du.Detected = false;
+            du.ExitCode = 1;
+            rep.Steps.Add(du);
+            SandboxArpEntry e = new SandboxArpEntry();
+            e.DisplayName = "Example Notes";
+            e.DisplayVersion = "4.2.0";
+            e.KeyPath = @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{0B5E6C02-1D4A-4F6B-8C7E-3A9D2F1E5B70}";
+            e.ProductCode = "{0B5E6C02-1D4A-4F6B-8C7E-3A9D2F1E5B70}";
+            rep.ArpNew.Add(e);
+            rep.Logs.Add(@"logs\install-msi.log");
+            report = rep;
+            ShowReport(rep, rep.Verdict(p.ReturnCodes));
+        }
+
+        static SandboxStep DemoStep(string name, int code, int seconds)
+        {
+            SandboxStep s = new SandboxStep();
+            s.Name = name;
+            s.ExitCode = code;
+            s.StartedUtc = new DateTime(2026, 12, 15, 10, 0, 0, DateTimeKind.Utc);
+            s.EndedUtc = s.StartedUtc.Value.AddSeconds(seconds);
+            return s;
+        }
+    }
+}
+
+namespace PackVice
+{
+    using System;
+    using System.Drawing;
+    using System.Windows.Forms;
+
+    // The sections of a page, each as a title above a card, like Publish to Intune.
+    internal sealed class CardStack : TableLayoutPanel
+    {
+        public CardStack()
+        {
+            ColumnCount = 1;
+            ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            Dock = DockStyle.Top;
+            Margin = new Padding(0);
+        }
+
+        // Adds a title and a card, and returns the grid to fill. The card follows the height of the grid.
+        public FieldGrid Section(string title)
+        {
+            FieldGrid g = new FieldGrid();
+            SectionTitle st = new SectionTitle(title);
+            st.Dock = DockStyle.Fill;
+            st.Margin = new Padding(0, Dpi.S(6), 0, 0);
+            CardPanel card = new CardPanel();
+            card.Padding = new Padding(Dpi.S(18), Dpi.S(12), Dpi.S(18), Dpi.S(12));
+            card.Dock = DockStyle.Fill;
+            card.Margin = new Padding(0, 0, 0, Dpi.S(8));
+            g.Dock = DockStyle.Top;
+            card.Controls.Add(g);
+            g.SizeChanged += delegate { card.Height = g.Height + Dpi.S(24); };
+            card.Height = g.Height + Dpi.S(24);
+            Controls.Add(st);
+            Controls.Add(card);
+            return g;
+        }
+
+        // The grids in a card take the colour of the card, not the colour of the page.
+        public void Recolor(Color back)
+        {
+            foreach (Control c in Controls) if (c is CardPanel) PaintCard(c, back);
+        }
+
+        static void PaintCard(Control parent, Color back)
+        {
+            foreach (Control c in parent.Controls)
+            {
+                if (c is TableLayoutPanel || c is FlowLayoutPanel || c is Label || c is CheckBox || c is Panel && !(c is FluentControl) && c.GetType() == typeof(Panel)) c.BackColor = back;
+                if (c.Controls.Count > 0 && !(c is ListView) && !(c is ComboBox)) PaintCard(c, back);
+            }
+        }
+    }
+}

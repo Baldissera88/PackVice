@@ -9,7 +9,7 @@ using System.Xml.Serialization;
 
 namespace PackVice
 {
-    public class BuildMsiPage : Page
+    public class BuildMsiPage : ToolPage
     {
         readonly TextBox name = Ui.Text("");
         readonly TextBox manufacturer = Ui.Text(Settings.Get("Manufacturer", ""));
@@ -29,13 +29,19 @@ namespace PackVice
         readonly TextBox output = Ui.Text("");
         readonly List<PackageFile> items = new List<PackageFile>();
 
+        public override string Id { get { return PageIds.BuildMsi; } }
         public override string Title { get { return "Build MSI"; } }
         public override string Hint { get { return "Package files, an installer EXE or a script as a clean per-machine MSI with upgrade handling."; } }
 
         public BuildMsiPage()
         {
-            FieldGrid g = new FieldGrid();
-            g.Heading("Product");
+            AddHeadButton(Parts.Head("Build MSI", Glyph.Build, delegate { Build(); }));
+            AddHeadButton(Parts.Side("Load project...", Glyph.Open, delegate { LoadProject(); }));
+            AddHeadButton(Parts.Side("Save project...", Glyph.Save, delegate { SaveProject(); }));
+
+            PageStack stack = new PageStack();
+
+            FieldGrid g = Parts.Grid();
             g.Add("Product name", name);
             g.Add("Manufacturer", manufacturer);
             g.Add("Version", version, Label("major.minor.build"));
@@ -46,29 +52,27 @@ namespace PackVice
             g.Add("Install to", location);
             g.Add("Product icon", icon, Ui.BrowseFile(icon, "Icons (*.ico)|*.ico", false));
             g.Add(null, hide);
+            stack.Add(new Card("Product", g));
 
-            g.Heading("Files");
-            files.View = View.Details;
+            files.View = System.Windows.Forms.View.Details;
             files.FullRowSelect = true;
             files.HideSelection = false;
-            files.Height = 170;
-            files.Columns.Add("Installed as (inside the install folder)", 460);
-            files.Columns.Add("Size", 90, HorizontalAlignment.Right);
-            files.Columns.Add("Source", 400);
-            g.Full(files);
-            files.Dock = DockStyle.Fill;
-            g.Full(Ui.Row(
-                Ui.Button("Add folder contents...", delegate { AddFolder(); }),
-                Ui.Button("Add files...", delegate { AddFiles(); }),
-                Ui.Button("Remove", delegate { RemoveSelected(); }),
-                Ui.Button("Shortcut to selected", delegate { AddShortcut(); }),
-                Ui.Button("Run selected on install", delegate { if (Selected() != null) install.Text = MsiProject.CommandFor(Selected().RelativePath, ""); })));
+            files.Height = Dpi.S(170);
+            Parts.ThemedList(files, delegate { return Theme; });
+            files.Columns.Add("Installed as (inside the install folder)", Dpi.S(420));
+            files.Columns.Add("Size", Dpi.S(90), HorizontalAlignment.Right);
+            files.Columns.Add("Source", Dpi.S(380));
+            Control fileButtons = Parts.Wrap(
+                Parts.Side("Add folder contents...", Glyph.Folder, delegate { AddFolder(); }),
+                Parts.Side("Add files...", Glyph.Plus, delegate { AddFiles(); }),
+                Parts.Side("Remove", Glyph.Trash, delegate { RemoveSelected(); }),
+                Parts.Side("Shortcut to selected", Glyph.Pin, delegate { AddShortcut(); }),
+                Parts.Side("Run selected on install", Glyph.Code, delegate { if (Selected() != null) install.Text = MsiProject.CommandFor(Selected().RelativePath, ""); }));
+            stack.Add(Parts.CardOf("Files", files, fileButtons));
 
-            g.Heading("Shortcuts");
             shortcuts.AllowUserToAddRows = false;
             shortcuts.RowHeadersVisible = false;
-            shortcuts.Height = 90;
-            shortcuts.BackgroundColor = SystemColors.Window;
+            shortcuts.Height = Dpi.S(100);
             shortcuts.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
             shortcuts.Columns.Add("File", "Target file");
             shortcuts.Columns[0].ReadOnly = true;
@@ -76,25 +80,58 @@ namespace PackVice
             shortcuts.Columns.Add(new DataGridViewCheckBoxColumn { Name = "Start", HeaderText = "Start menu", FillWeight = 40 });
             shortcuts.Columns.Add(new DataGridViewCheckBoxColumn { Name = "Desktop", HeaderText = "Desktop", FillWeight = 40 });
             shortcuts.Columns.Add("Args", "Arguments");
-            g.Full(shortcuts);
-            shortcuts.Dock = DockStyle.Fill;
-            g.Full(Ui.Row(Ui.Button("Remove shortcut", delegate { foreach (DataGridViewRow r in shortcuts.SelectedRows) shortcuts.Rows.Remove(r); })));
+            Control scButtons = Parts.Wrap(Parts.Side("Remove shortcut", Glyph.Trash, delegate { foreach (DataGridViewRow r in shortcuts.SelectedRows) shortcuts.Rows.Remove(r); }));
+            stack.Add(Parts.CardOf("Shortcuts", shortcuts, scButtons));
 
-            g.Heading("Commands");
-            g.Note("Runs as SYSTEM, after the files are copied, with the install folder as working folder. [INSTALLDIR] is the install folder. " +
+            FieldGrid c = Parts.Grid();
+            c.Note("Runs as SYSTEM, after the files are copied, with the install folder as working folder. [INSTALLDIR] is the install folder. " +
                    "Use these to wrap a setup EXE or run a script. Leave both empty for a plain file copy.");
-            g.Add("Install command", install);
-            g.Add("Uninstall command", uninstall);
-            g.Add(null, ignoreExit);
-            g.Add(null, uninstallOnUpgrade);
+            c.Add("Install command", install);
+            c.Add("Uninstall command", uninstall);
+            c.Add(null, ignoreExit);
+            c.Add(null, uninstallOnUpgrade);
+            stack.Add(new Card("Commands", c));
 
-            g.Heading("Output");
-            g.Add("MSI file", output, Ui.BrowseFile(output, "Windows Installer (*.msi)|*.msi", true));
-            g.Full(Ui.Row(Ui.Primary("Build MSI", delegate { Build(); }),
-                Ui.Button("Save project...", delegate { SaveProject(); }),
-                Ui.Button("Load project...", delegate { LoadProject(); }),
-                Ui.Button("Clear", delegate { Clear(); })));
-            Controls.Add(g);
+            FieldGrid o = Parts.Grid();
+            o.Add("MSI file", output, Ui.BrowseFile(output, "Windows Installer (*.msi)|*.msi", true));
+            o.Full(Ui.Row(Parts.Side("Clear the form", Glyph.Close, delegate { Clear(); })));
+            stack.Add(new Card("Output", o));
+
+            Body.Controls.Add(stack);
+        }
+
+        protected override void OnThemeChanged(Theme t)
+        {
+            Parts.FixGrid(shortcuts);
+        }
+
+        public override List<PageCommand> Commands()
+        {
+            List<PageCommand> l = new List<PageCommand>();
+            l.Add(new PageCommand("Build MSI", "Build the MSI from the form", delegate { Build(); }));
+            l.Add(new PageCommand("Add folder contents", "Add a folder to the package", delegate { AddFolder(); }));
+            l.Add(new PageCommand("Add files", "Add single files to the package", delegate { AddFiles(); }));
+            l.Add(new PageCommand("Save project", "Save the form as a .pvproj file", delegate { SaveProject(); }));
+            l.Add(new PageCommand("Load project", "Open a .pvproj file", delegate { LoadProject(); }));
+            l.Add(new PageCommand("New upgrade code", "Make a new upgrade code", delegate { upgrade.Text = Ui.NewGuid(); }));
+            return l;
+        }
+
+        public override void Shot(ShotRequest r)
+        {
+            name.Text = "Example Notes";
+            manufacturer.Text = "Example Software";
+            version.Text = "4.2.1";
+            description.Text = "Notes for the team";
+            install.Text = "";
+            output.Text = @"C:\Packages\Example Notes 4.2.1.msi";
+            items.Clear();
+            items.Add(new PackageFile(@"C:\Packages\Example Notes\notes.exe", "notes.exe"));
+            items.Add(new PackageFile(@"C:\Packages\Example Notes\help\notes.chm", @"help\notes.chm"));
+            items.Add(new PackageFile(@"C:\Packages\Example Notes\license.txt", "license.txt"));
+            RefreshFiles();
+            shortcuts.Rows.Clear();
+            shortcuts.Rows.Add("notes.exe", "Example Notes", true, false, "");
         }
 
         static Label Label(string text)
@@ -102,7 +139,7 @@ namespace PackVice
             Label l = new Label();
             l.Text = text;
             l.AutoSize = true;
-            l.ForeColor = SystemColors.GrayText;
+            l.Tag = "muted";
             l.Anchor = AnchorStyles.Left;
             return l;
         }
@@ -115,6 +152,7 @@ namespace PackVice
             {
                 long size = 0;
                 try { size = new FileInfo(f.Source).Length; } catch { }
+                if (size == 0 && Host != null && Host.IsShot) size = 4096L * (f.RelativePath.Length * 37 % 900 + 12);
                 ListViewItem li = new ListViewItem(new string[] { f.RelativePath, Analyzer.FormatSize(size), f.Source });
                 li.Tag = f;
                 files.Items.Add(li);
@@ -215,8 +253,28 @@ namespace PackVice
             return a + "." + b + "." + c;
         }
 
+        // Another page hands over a setup file (an EXE to wrap, or a script) with its commands.
+        public override void Receive(Handoff h)
+        {
+            if (h == null) return;
+            AppPackage pkg = h.Package;
+            if (h.Action != HandoffActions.Prefill || pkg == null || pkg.SetupPath == null)
+            {
+                base.Receive(h);
+                return;
+            }
+            string setup = pkg.SetupPath;
+            if (ScriptCompiler.IsScript(setup)) PrefillScript(setup, pkg.Notes == "include-folder", pkg.Name);
+            else PrefillWrap(setup, pkg.InstallCommand);
+            if (!string.IsNullOrEmpty(pkg.Name)) name.Text = pkg.Name;
+            if (!string.IsNullOrEmpty(pkg.Publisher)) manufacturer.Text = pkg.Publisher;
+            if (!string.IsNullOrEmpty(pkg.Version)) version.Text = MsiVersion(pkg.Version);
+            if (!string.IsNullOrEmpty(pkg.IconPath)) icon.Text = pkg.IconPath;
+            if (!string.IsNullOrEmpty(pkg.UninstallCommand)) uninstall.Text = pkg.UninstallCommand;
+        }
+
         // From the analyzer: wrap a setup EXE in an MSI.
-        public void PrefillWrap(string exe, string silentArgs)
+        void PrefillWrap(string exe, string silentArgs)
         {
             Clear();
             items.Add(new PackageFile(exe, Path.GetFileName(exe)));
@@ -236,7 +294,7 @@ namespace PackVice
         }
 
         // From the script page: install a script and run it.
-        public void PrefillScript(string script, bool includeFolder, string productName)
+        void PrefillScript(string script, bool includeFolder, string productName)
         {
             Clear();
             if (includeFolder) AddPackageFiles(MsiProject.FilesFromFolder(Path.GetDirectoryName(Path.GetFullPath(script))));
@@ -312,14 +370,13 @@ namespace PackVice
             }
             catch (Exception ex) { Error(ex); return; }
             Settings.Set("Manufacturer", p.Manufacturer);
-            Run("Building " + Path.GetFileName(outFile), delegate { MsiBuilder.BuildFile(p, outFile, SafeLog); }, delegate
+            Run("Building " + Path.GetFileName(outFile), delegate () { MsiBuilder.BuildFile(p, outFile, SafeLog); }, delegate ()
             {
                 Log("Built " + outFile);
                 Log("Install: msiexec /i \"" + Path.GetFileName(outFile) + "\" /qn   Uninstall: msiexec /x \"" + Path.GetFileName(outFile) + "\" /qn");
                 if (MessageBox.Show(FindForm(), "The MSI is ready.\r\n\r\n" + outFile + "\r\n\r\nOpen it in the analyzer?", AppInfo.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                 {
-                    Host.Show(Host.Analyze);
-                    Host.Analyze.Open(outFile);
+                    Go(PageIds.Analyze, Handoff.ForPath(outFile));
                 }
             });
         }

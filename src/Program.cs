@@ -1,68 +1,88 @@
 using System;
+using System.Collections.Generic;
+using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
-using Microsoft.Win32;
-
-[assembly: System.Reflection.AssemblyTitle("PackVice")]
-[assembly: System.Reflection.AssemblyDescription("MSI, MST, EXE and Intune packaging tool")]
-[assembly: System.Reflection.AssemblyCompany("Daniel L. Baldissera")]
-[assembly: System.Reflection.AssemblyProduct("PackVice")]
-[assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 Daniel L. Baldissera. MIT license.")]
-[assembly: System.Reflection.AssemblyVersion("0.0.2.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.0.2.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("0.0.2")]
 
 namespace PackVice
 {
-    public static class AppInfo
-    {
-        public const string Name = "PackVice";
-        public const string Version = "0.0.2";
-        public const string Author = "Daniel L. Baldissera";
-        public const string Repo = "https://github.com/Baldissera88/PackVice";
-    }
-
-    public static class Settings
-    {
-        const string Key = @"Software\PackVice";
-
-        public static string Get(string name, string fallback)
-        {
-            try
-            {
-                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(Key))
-                {
-                    object v = k == null ? null : k.GetValue(name);
-                    return v == null ? fallback : v.ToString();
-                }
-            }
-            catch { return fallback; }
-        }
-
-        public static void Set(string name, string value)
-        {
-            try
-            {
-                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Key))
-                    k.SetValue(name, value ?? "");
-            }
-            catch { }
-        }
-    }
-
     static class Program
     {
         [DllImport("user32.dll")]
         static extern bool SetProcessDPIAware();
 
+        public static StartOptions Options = new StartOptions();
+
+        static Icon icon;
+        static bool iconLoaded;
+
+        // The icon of the program, from the resource, or null.
+        public static Icon AppIcon()
+        {
+            if (iconLoaded) return icon;
+            iconLoaded = true;
+            try
+            {
+                using (System.IO.Stream s = typeof(Program).Assembly.GetManifestResourceStream("PackVice.ico"))
+                {
+                    if (s != null) icon = new Icon(s);
+                }
+            }
+            catch (Exception) { }
+            return icon;
+        }
+
         [STAThread]
         static void Main(string[] args)
         {
+            AppDomain.CurrentDomain.UnhandledException += delegate (object sender, UnhandledExceptionEventArgs e)
+            {
+                Exception ex = e.ExceptionObject as Exception;
+                Telemetry.Crash(ex);
+                MessageBox.Show(ex != null ? ex.ToString() : "Unknown error", AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            };
+            // The helper of an update: a copy of this program that closes PackVice, installs the new one and starts it again.
+            if (args != null && args.Length > 0 && args[0] == "--apply-update")
+            {
+                try { Application.EnableVisualStyles(); } catch (InvalidOperationException) { }
+                Environment.ExitCode = UpdateHelper.Apply(args);
+                return;
+            }
+            Options = StartOptions.Parse(args);
+            // A screenshot run changes nothing: no setting is written.
+            Settings.ReadOnly = Options.Shot != null;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate { Updates.CleanUp(); });
             if (Environment.OSVersion.Platform == PlatformID.Win32NT && Environment.OSVersion.Version.Major >= 6)
-                try { SetProcessDPIAware(); } catch { }
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new MainForm(args));
+                try { SetProcessDPIAware(); } catch (Exception) { }
+            try
+            {
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+            }
+            catch (InvalidOperationException) { }
+            try
+            {
+                using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) Dpi.Scale = Math.Max(1f, g.DpiX / 96f);
+            }
+            catch (Exception) { }
+            Fonts.Init();
+            if (Options.Scale != null) ShotScale.Apply(Options.Scale);
+            // A screenshot run does not read the saved theme: the default one, unless --theme is given.
+            Theme.Override = Options.Theme ?? (Options.Shot != null ? Palettes.Default : null);
+            Services.Http = new WebHttp();
+            Application.ThreadException += delegate (object sender, System.Threading.ThreadExceptionEventArgs e)
+            {
+                Telemetry.Crash(e.Exception);
+                MessageBox.Show(e.Exception.Message, AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            };
+            // Usage data: off until the user turns it on. The shell and the pages count through Usage.Count.
+            Telemetry.ShotMode = Options.Shot != null;
+            Telemetry.ShotDemo = Options.Shot != null;
+            Telemetry.Gate = delegate { return UpdateGate.ForThisDevice(Options.Shot != null, true); };
+            Usage.Counter = Telemetry.Count;
+            Telemetry.Start();
+            using (MainForm f = new MainForm(Options)) Application.Run(f);
+            Telemetry.Exit();
         }
     }
 }

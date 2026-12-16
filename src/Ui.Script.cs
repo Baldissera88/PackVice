@@ -1,10 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Windows.Forms;
 
 namespace PackVice
 {
-    public class ScriptPage : Page
+    public class ScriptPage : ToolPage
     {
         readonly TextBox script = Ui.Text("");
         readonly CheckBox folder = Ui.Check("Also bundle the other files in the script's folder", false);
@@ -19,38 +20,60 @@ namespace PackVice
         readonly TextBox icon = Ui.Text("");
         readonly TextBox output = Ui.Text("");
 
+        public override string Id { get { return PageIds.Script; } }
         public override string Title { get { return "Script to EXE / MSI"; } }
         public override string Hint { get { return "Turn a .ps1, .cmd, .bat, .vbs, .js, .wsf or .py script into an EXE, or into an MSI that runs it."; } }
 
         public ScriptPage()
         {
-            FieldGrid g = new FieldGrid();
-            g.Heading("Script");
+            AddHeadButton(Parts.Head("Build EXE", Glyph.Build, delegate { BuildExe(); }));
+            AddHeadButton(Parts.Side("Continue to Build MSI", Glyph.Forward, delegate { ToMsi(); }));
+
+            PageStack stack = new PageStack();
+            FieldGrid g = Parts.Grid();
             g.Add("Script", script, Ui.BrowseFile(script, "Scripts|*.ps1;*.cmd;*.bat;*.vbs;*.js;*.wsf;*.py|All files|*.*", false));
             g.Add(null, folder);
             script.TextChanged += delegate { Defaults(); };
+            stack.Add(new Card("Script", g));
 
-            g.Heading("EXE");
-            g.Add("Window", window);
-            g.Add(null, admin);
-            g.Add(null, pwsh);
-            g.Add("Product name", product);
-            g.Add("Company", company);
-            g.Add("Description", description);
-            g.Add("Version", version);
-            g.Add("Copyright", copyright);
-            g.Add("Icon", icon, Ui.BrowseFile(icon, "Icons (*.ico)|*.ico", false));
-            g.Add("EXE file", output, Ui.BrowseFile(output, "Programs (*.exe)|*.exe", true));
-            g.Full(Ui.Row(Ui.Primary("Build EXE", delegate { BuildExe(); })));
-            g.Note("The EXE carries the script, extracts it to a temporary folder at start, runs it with the arguments it was given, " +
+            FieldGrid e = Parts.Grid();
+            e.Add("Window", window);
+            e.Add(null, admin);
+            e.Add(null, pwsh);
+            e.Add("Product name", product);
+            e.Add("Company", company);
+            e.Add("Description", description);
+            e.Add("Version", version);
+            e.Add("Copyright", copyright);
+            e.Add("Icon", icon, Ui.BrowseFile(icon, "Icons (*.ico)|*.ico", false));
+            e.Add("EXE file", output, Ui.BrowseFile(output, "Programs (*.exe)|*.exe", true));
+            e.Note("The EXE carries the script, extracts it to a temporary folder at start, runs it with the arguments it was given, " +
                    "returns the script's exit code and deletes the folder. The script is stored as is, not hidden or protected. " +
                    "The variables PACKVICE_EXE and PACKVICE_DIR tell the script where the EXE and the extracted files are.");
+            stack.Add(new Card("EXE", e));
 
-            g.Heading("MSI");
-            g.Note("An MSI that copies the script into ProgramData and runs it as SYSTEM during install. Opens in Build MSI, " +
+            FieldGrid m = Parts.Grid();
+            m.Note("An MSI that copies the script into ProgramData and runs it as SYSTEM during install. Opens in Build MSI, " +
                    "where you can add an uninstall command, files and an icon.");
-            g.Full(Ui.Row(Ui.Primary("Continue to Build MSI", delegate { ToMsi(); })));
-            Controls.Add(g);
+            stack.Add(new Card("MSI", m));
+            Body.Controls.Add(stack);
+        }
+
+        public override List<PageCommand> Commands()
+        {
+            List<PageCommand> l = new List<PageCommand>();
+            l.Add(new PageCommand("Build EXE", "Compile the script into an EXE", delegate { BuildExe(); }));
+            l.Add(new PageCommand("Continue to Build MSI", "Package the script as an MSI", delegate { ToMsi(); }));
+            return l;
+        }
+
+        public override void Shot(ShotRequest r)
+        {
+            script.Text = @"C:\Packages\Scripts\Set-Example.ps1";
+            product.Text = "Set Example";
+            company.Text = "Example Software";
+            description.Text = "Sets the example options";
+            output.Text = @"C:\Packages\Scripts\Set-Example.exe";
         }
 
         void Defaults()
@@ -86,7 +109,7 @@ namespace PackVice
                 Error(new ArgumentException("The EXE cannot replace the script."));
                 return;
             }
-            Run("Compiling " + Path.GetFileName(o.OutputPath), delegate { ScriptCompiler.Compile(o, SafeLog); }, delegate
+            Run("Compiling " + Path.GetFileName(o.OutputPath), delegate () { ScriptCompiler.Compile(o, SafeLog); }, delegate ()
             {
                 Log("Built " + o.OutputPath + ". Sign it on the Sign page if AppLocker or WDAC is in use.");
             });
@@ -98,8 +121,12 @@ namespace PackVice
             if (!File.Exists(s)) { Error(new FileNotFoundException("Choose a script first.")); return; }
             if (s.EndsWith(".py", StringComparison.OrdinalIgnoreCase))
                 Log("Note: a .py script needs Python with the py.exe launcher (installed for all users) on the target device.");
-            Host.Show(Host.Builder);
-            Host.Builder.PrefillScript(s, folder.Checked, product.Text.Trim());
+            AppPackage pkg = new AppPackage();
+            pkg.SourceFolder = Path.GetDirectoryName(Path.GetFullPath(s));
+            pkg.SetupFile = Path.GetFileName(s);
+            pkg.Name = product.Text.Trim();
+            if (folder.Checked) pkg.Notes = "include-folder";
+            Go(PageIds.BuildMsi, Handoff.ForPackage(HandoffActions.Prefill, pkg));
         }
     }
 }

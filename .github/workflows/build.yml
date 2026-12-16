@@ -1,0 +1,181 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    # Write access only where a release is made or built from this repository: not for pull requests.
+    permissions:
+      contents: ${{ github.event_name == 'release' && 'write' || 'read' }}
+      id-token: ${{ github.event_name == 'pull_request' && 'none' || 'write' }}
+      attestations: ${{ github.event_name == 'pull_request' && 'none' || 'write' }}
+    outputs:
+      version: ${{ steps.info.outputs.version }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Mono and msitools
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo rm -f /var/lib/man-db/auto-update
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends mono-devel wixl msitools python3
+
+      - name: Check the release files
+        run: ./release-check.sh --no-tests
+
+      - name: Build PackVice.exe and PackVice.msi
+        run: ./package.sh
+
+      - name: Run tests
+        run: ./tests/run.sh
+
+      - name: Read version and product code
+        id: info
+        run: |
+          version=$(msiinfo export PackVice.msi Property | awk -F'\t' '$1=="ProductVersion"{print $2}' | tr -d '\r')
+          code=$(msiinfo export PackVice.msi Property | awk -F'\t' '$1=="ProductCode"{print $2}' | tr -d '\r')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "PackVice $version, product code $code"
+
+      - name: Check that the release tag matches the version
+        if: github.event_name == 'release'
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "$tag" != "${{ steps.info.outputs.version }}" ]; then
+            echo "::error::Release tag $GITHUB_REF_NAME does not match version ${{ steps.info.outputs.version }} in PackVice.wxs"
+            exit 1
+          fi
+
+      - name: Write checksums
+        run: ./sums.sh
+
+      - name: Attest build provenance
+        if: github.event_name != 'pull_request'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            PackVice.exe
+            PackVice.msi
+
+      - name: Keep the build as an artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: PackVice-${{ steps.info.outputs.version }}
+          path: |
+            PackVice.exe
+            PackVice.msi
+            SHA256SUMS.txt
+
+      - name: Attach files to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" PackVice.exe PackVice.msi SHA256SUMS.txt --clobber
+          # The description may start with a Checksums section (the template has one). The Verify block below holds the real
+          # checksums, so that section is dropped, and its placeholders with it.
+          gh release view "$GITHUB_REF_NAME" --json body --jq .body | tr -d '\r' | awk '
+            /^#+[ \t]+Checksums[ \t]*$/ { skip = 1; next }
+            skip && /^#+[ \t]/ { skip = 0 }
+            !skip
+          ' | awk '
+            { line = $0; sub(/[ \t]+$/, "", line) }
+            !seen && NF { seen = 1; if (line == "### Verify this download") { skip = 1; next } }
+            skip { if (line ~ /^### What.s new$/) skip = 0; next }
+            line == "### Deployment" || line == "### SHA256" { exit }
+            { print }
+          ' | awk 'NF { for (; blank > 0; blank--) print ""; print; found = 1; next } found { blank++ }' > release-notes.md
+          if grep -q '<sha256>' release-notes.md; then
+            echo "::error::The release description still has <sha256> placeholders. Remove them or the Checksums section."
+            exit 1
+          fi
+          {
+            echo "### Verify this download"
+            echo
+            echo '```'
+            cat SHA256SUMS.txt
+            echo '```'
+            echo
+            echo '```powershell'
+            echo 'Get-FileHash .\PackVice.msi'
+            echo "gh attestation verify .\\PackVice.msi -R ${GITHUB_REPOSITORY}"
+            echo '```'
+            echo
+            echo "\`Get-FileHash\` should show the same SHA256 as above. \`gh attestation verify\` confirms that GitHub Actions built the file from this repository, at commit [${GITHUB_SHA::7}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})."
+            if grep -q '[^[:space:]]' release-notes.md; then
+              echo
+              echo "### What's new"
+              echo
+              cat release-notes.md
+            fi
+            echo
+            echo "### Deployment"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Product code | \`${{ steps.info.outputs.code }}\` |"
+            echo "| Install | \`msiexec /i PackVice.msi /qn\` |"
+            echo "| Uninstall | \`msiexec /x ${{ steps.info.outputs.code }} /qn\` |"
+          } > notes.md
+          gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+
+      - name: Write winget manifests
+        if: github.event_name == 'release'
+        run: ./winget/manifests.sh "${{ steps.info.outputs.version }}" PackVice.msi release-notes.md out/winget
+
+      - name: Keep the winget manifests
+        if: github.event_name == 'release'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: winget-${{ steps.info.outputs.version }}
+          path: out/winget
+
+  winget:
+    needs: build
+    # Submitting to winget is off unless the repository variable WINGET_SUBMIT is true (Settings > Secrets and variables > Actions > Variables).
+    if: github.event_name == 'release' && !github.event.release.prerelease && vars.WINGET_SUBMIT == 'true'
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Get the winget manifests
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: winget-${{ needs.build.outputs.version }}
+          path: winget
+
+      - name: Submit to winget
+        shell: pwsh
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          $manifest = Join-Path -Path $PWD -ChildPath "winget\manifests\d\DanielBaldissera\PackVice\$env:VERSION"
+          if (-not $env:WINGET_TOKEN) {
+              Write-Output "::notice::The WINGET_TOKEN secret is not set, so nothing was submitted. Download the winget-$env:VERSION artifact and run: wingetcreate submit <folder>"
+              exit 0
+          }
+          $exe = Join-Path -Path $env:RUNNER_TEMP -ChildPath 'wingetcreate.exe'
+          Invoke-WebRequest -Uri 'https://github.com/microsoft/winget-create/releases/download/v1.12.13.0/wingetcreate.exe' -OutFile $exe
+          $hash = (Get-FileHash -Path $exe -Algorithm SHA256).Hash
+          if ($hash -ne '24042BD37915805615E6CF969AC57C6439124C3FE85823327F5F3FB24BD9FFEA') {
+              throw "wingetcreate.exe has an unexpected SHA256: $hash"
+          }
+          & $exe submit --token $env:WINGET_TOKEN --no-open $manifest
+          if ($LASTEXITCODE -ne 0) {
+              throw "wingetcreate failed with exit code $LASTEXITCODE."
+          }

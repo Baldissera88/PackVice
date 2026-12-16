@@ -2,51 +2,62 @@
 
 | File | SHA256 |
 |---|---|
-| `PackVice.msi` | `97864da45de2d062825de6c3ecc51d406a8f0af101cf56b74daac69702492857` |
-| `PackVice.exe` | `c39fbf59b299c10be72d465f0553cba076546b3becfabc014a37cc687f1c479d` |
+| `PackVice.msi` | `<sha256>` |
+| `PackVice.exe` | `<sha256>` |
 
 Check a download in PowerShell:
 
 ```powershell
-(Get-FileHash .\PackVice.msi -Algorithm SHA256).Hash -eq '97864da45de2d062825de6c3ecc51d406a8f0af101cf56b74daac69702492857'
-(Get-FileHash .\PackVice.exe -Algorithm SHA256).Hash -eq 'c39fbf59b299c10be72d465f0553cba076546b3becfabc014a37cc687f1c479d'
+(Get-FileHash .\PackVice.msi -Algorithm SHA256).Hash -eq '<sha256>'
+(Get-FileHash .\PackVice.exe -Algorithm SHA256).Hash -eq '<sha256>'
 ```
 
-## PackVice 0.0.2
+## PackVice 3.0.0
 
-The first public preview of PackVice, a packaging tool for Windows admins. It analyzes installers, edits MSI files, creates MST transforms, builds MSI packages, turns scripts into EXE and MSI files, edits EXE version info and icons, creates `.intunewin` packages and signs files. All in one portable EXE, using only what ships with Windows.
+PackVice 3.0.0 takes a package from the installer to Intune: test it in Windows Sandbox, publish it as a new app, an update or a replacement, and keep it in a library for the next version. The seven pages of 0.0.2 are still here, in a new layout. PackVice jumps from 0.0.2 to 3.0.0 to line up with the other Vice tools.
 
-This is an early version. Test it on a test machine or VM first, and please report anything that does not work in [Issues](https://github.com/Baldissera88/PackVice/issues).
+Please test it on a test machine and, for Publish to Intune, in a test tenant first, and report anything that does not work in [Issues](https://github.com/Baldissera88/PackVice/issues).
 
 | | |
 |---|---|
-| Product code | `{BD186A9A-6FF3-45B9-8012-CDE80918EB50}` |
-| Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` |
+| Product code | `{255F8BB8-0644-442D-87C2-D17B1E80B15F}` |
+| Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (unchanged) |
 | Files | `PackVice.msi`, `PackVice.exe`, `SHA256SUMS.txt` |
 | Needs | Windows 10 or 11, or Windows Server 2016 or later, with .NET Framework 4.5 or later (built in) |
 
-### What it does
+**License.** From 3.0.0, PackVice is released under the Vice Tools License instead of the MIT license: free to use, also at work and for customers, but the source code may not be copied, changed or shared without permission. PackVice 0.0.2 and earlier releases stay under the MIT license.
 
-- **Analyze**: finds the installer type of an EXE (Inno Setup, NSIS, InstallShield, WiX Burn, Advanced Installer, Squirrel, self-extracting archives) and shows silent install, uninstall and extract commands. For an MSI it shows the product, upgrade and package codes, install scope, public properties and Intune detection details.
-- **MSI editor**: edit tables like in Orca. Filter, add and delete rows, import and export tables and binary data, edit summary information. Save to the MSI, or save your changes as an **MST transform** and leave the MSI untouched.
-- **Build MSI**: build a per-machine MSI from a folder or files, with Start menu and desktop shortcuts, an icon and upgrade handling. Wrap a setup EXE or a script in an MSI with install and uninstall commands that run as SYSTEM. Save projects as `.pvproj` to keep the upgrade code between versions.
-- **Script to EXE / MSI**: turn a `.ps1`, `.cmd`, `.bat`, `.vbs`, `.js`, `.wsf` or `.py` script into an EXE with your version info and icon, with or without a console window, or into an MSI.
-- **EXE version and icon**: replace the version information and main icon of an EXE or DLL.
-- **Intune package**: create `.intunewin` files in the same format as Microsoft's Win32 Content Prep Tool, and extract existing ones. Shows the install, uninstall and detection settings for the Intune app.
-- **Sign**: sign EXE, DLL, MSI, MST and script files with a certificate from your store or a `.pfx` file, with a timestamp, and check existing signatures.
+### Highlights
 
-Drop a file or folder anywhere in the window and PackVice opens it on the right page.
+- **Publish to Intune.** Upload a package as a new Win32 app, as an update of an app in Intune, or as a new app that supersedes another (Update or Replace), with commands, return codes, requirements, detection rules and assignments. A failed publish offers to delete the app that was made.
+- **Test in Sandbox.** Install and uninstall in Windows Sandbox as SYSTEM and 32-bit like Intune does, run the detection rules, and read the exit codes, the new uninstall entries and the logs.
+- **Library.** Save an app with its commands and rules. **New version** plans the changes for the next installer and goes on to build and publish it.
+- **Winget.** Search the winget catalog, download an installer checked against the manifest hash, and hand it to the other pages.
+- **Compare and check.** Compare two MSI files table by table, or run 22 deployment checks on one.
+- **PSADT package.** Make a PSAppDeployToolkit 4 folder for an installer.
+- **Installed apps.** List the apps of this PC or another one, with a silent uninstall command and a detection rule for each.
+- **A new layout** with a sidebar, six themes, an Activity panel and a command palette (Ctrl+K).
+- **Updates in one window, Report a problem, anonymous usage data (off until you turn it on) and an ADMX template** for the update check, usage data, Publish to Intune, Winget, the PSADT download, the sign-in app and tenant, the library folder and sandbox networking.
+
+The [changelog](https://github.com/Baldissera88/PackVice/blob/main/CHANGELOG.md) has the full list and the [guide](https://github.com/Baldissera88/PackVice/blob/main/docs/GUIDE.md) goes through each task.
 
 ### Install
 
 - **MSI**: per machine, into `C:\Program Files\PackVice`, with a Start menu shortcut. Silent: `msiexec /i PackVice.msi /qn`
 - **Portable**: run `PackVice.exe` from anywhere. Nothing to install.
 
-If you tried the earlier test build numbered **1.0.0**, uninstall it first. Windows Installer sees 0.0.2 as an older version and will not install over it.
+The MSI replaces PackVice 0.0.2 and the old 1.0.0 test build in place, with no uninstall needed. Your settings stay.
+
+**Publish to Intune** needs an Intune role that can create and assign apps, and admin consent for the delegated permission `DeviceManagementApps.ReadWrite.All` for the Microsoft Graph Command Line Tools app, or for an app registration of your own (`GroupMember.Read.All` too, only if you use Look up groups). See the [README](https://github.com/Baldissera88/PackVice#publish-to-intune).
 
 ### Known limitations
 
-- `PackVice.exe` and `PackVice.msi` are not signed yet. SmartScreen warns on downloaded copies, and AppLocker or WDAC need them signed with your own certificate.
+- **Publish to Intune, Test in Sandbox, the PSADT download and reading another PC in Installed apps need Windows and a real environment to work.** Publish needs a tenant and an account with consent. Test in Sandbox needs Windows 10 or 11 Pro, Enterprise or Education with Windows Sandbox turned on and virtualization enabled. PSADT needs a connection to GitHub. Reading another PC needs administrator rights there and WMI or Remote Registry allowed through its firewall. The engines behind these pages are tested with fake services in the automatic tests, but the pages themselves are checked by hand on Windows, and they cannot be fully tried without a tenant or a PC like that. Try them on a test tenant and a test PC first.
+- `PackVice.exe` and `PackVice.msi` are not signed yet. SmartScreen warns on downloaded copies, and AppLocker or WDAC need them signed with your own certificate. Releases are built by GitHub Actions and attested instead: `gh attestation verify .\PackVice.msi -R Baldissera88/PackVice`.
+- Publish to Intune uses the Microsoft Graph beta endpoint for Win32 apps, the one the Intune admin center uses. Microsoft can change it.
+- The winget catalog is read from Microsoft's catalog index. If Microsoft changes its format, PackVice says so and **Look up by ID** keeps working through GitHub, within GitHub's rate limit.
+- PackVice does not bundle PSAppDeployToolkit. It downloads the template when you ask, and the package it makes was tested with PSADT 4.1.8.
 - Script EXEs store the script as is. It is extracted to a temporary folder when it runs, so it is not hidden or protected.
 - Changing the version or icon of a setup EXE with appended data can break that setup. PackVice warns about it. Work on a copy.
 - An MST carries table changes only, not summary information changes.
+- Some standard controls, such as the MSI editor grid, follow the dark themes only in part.

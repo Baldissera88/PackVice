@@ -5,33 +5,36 @@ using System.Windows.Forms;
 
 namespace PackVice
 {
-    public class SignPage : Page
+    public class SignPage : ToolPage
     {
         readonly ListBox files = new ListBox();
         readonly ComboBox certs = new ComboBox();
         readonly TextBox pfx = Ui.Text("");
         readonly TextBox password = Ui.Text("");
         readonly TextBox timestamp = Ui.Text(Settings.Get("TimestampUrl", "http://timestamp.digicert.com"));
-        readonly TextBox result = Ui.Report();
+        TextBox result { get { return resultPanel.Box; } }
 
+        public override string Id { get { return PageIds.Sign; } }
         public override string Title { get { return "Sign"; } }
         public override string Hint { get { return "Sign EXE, DLL, MSI, MST and script files with your code signing certificate, and check signatures."; } }
 
+        readonly CodePanel resultPanel = new CodePanel();
+
         public SignPage()
         {
-            FieldGrid g = new FieldGrid();
-            g.Heading("Files");
-            files.Height = 110;
+            AddHeadButton(Parts.Head("Sign", Glyph.Shield, delegate { Sign(); }));
+            AddHeadButton(Parts.Side("Check signatures", Glyph.Check, delegate { Verify(); }));
+
+            PageStack stack = new PageStack();
+            files.Height = Dpi.S(110);
             files.IntegralHeight = false;
             files.SelectionMode = SelectionMode.MultiExtended;
-            g.Full(files);
-            files.Dock = DockStyle.Fill;
-            g.Full(Ui.Row(
-                Ui.Button("Add files...", delegate { AddFiles(); }),
-                Ui.Button("Remove", delegate { List<object> sel = new List<object>(); foreach (object o in files.SelectedItems) sel.Add(o); foreach (object o in sel) files.Items.Remove(o); }),
-                Ui.Button("Check signatures", delegate { Verify(); })));
+            Control fileButtons = Parts.Wrap(
+                Parts.Side("Add files...", Glyph.Plus, delegate { AddFiles(); }),
+                Parts.Side("Remove", Glyph.Trash, delegate { List<object> sel = new List<object>(); foreach (object o in files.SelectedItems) sel.Add(o); foreach (object o in sel) files.Items.Remove(o); }));
+            stack.Add(Parts.CardOf("Files", files, fileButtons));
 
-            g.Heading("Certificate");
+            FieldGrid g = Parts.Grid();
             certs.DropDownStyle = ComboBoxStyle.DropDownList;
             g.Add("From the store", certs, Ui.Button("Refresh", delegate { LoadCerts(); }));
             g.Add("Or a .pfx file", pfx, Ui.BrowseFile(pfx, "Certificates (*.pfx;*.p12)|*.pfx;*.p12", false));
@@ -39,15 +42,34 @@ namespace PackVice
             g.Add("PFX password", password);
             g.Add("Timestamp server", timestamp);
             g.Note("A timestamp keeps the signature valid after the certificate expires. Leave it empty to sign without one.");
-            g.Full(Ui.Row(Ui.Primary("Sign", delegate { Sign(); })));
+            stack.Add(new Card("Certificate", g));
 
-            g.Heading("Result");
-            result.Height = 200;
-            g.Full(result);
-            result.Dock = DockStyle.Fill;
-            Controls.Add(g);
+            resultPanel.Height = Dpi.S(190);
+            stack.Add(new Card("Result", resultPanel));
+            Body.Controls.Add(stack);
             VisibleChanged += delegate { if (Visible && certs.Items.Count == 0) LoadCerts(); };
         }
+
+        public override List<PageCommand> Commands()
+        {
+            List<PageCommand> l = new List<PageCommand>();
+            l.Add(new PageCommand("Sign the files", "Sign the files in the list", delegate { Sign(); }));
+            l.Add(new PageCommand("Check signatures", "Check the files in the list", delegate { Verify(); }));
+            l.Add(new PageCommand("Add files to sign", "Choose files to add", delegate { AddFiles(); }));
+            return l;
+        }
+
+        public override void Shot(ShotRequest r)
+        {
+            files.Items.Clear();
+            files.Items.Add(@"C:\Packages\Example Notes\notes.exe");
+            files.Items.Add(@"C:\Packages\Example Notes 4.2.1.msi");
+            result.Text = "notes.exe: Valid, signed by Example Software, timestamped\r\nExample Notes 4.2.1.msi: NotSigned\r\n";
+        }
+
+        public override bool CanOpen(string p) { return File.Exists(p); }
+
+        public override void Open(string p) { AddFile(p); }
 
         public void AddFile(string path)
         {
@@ -100,7 +122,7 @@ namespace PackVice
             if (c != null && pfxPath.Length == 0) Settings.Set("CertThumbprint", c.Thumbprint);
             string text = null;
             bool ok = false;
-            Run("Signing " + l.Count + " file(s)", delegate { text = Signer.Sign(l, pfxPath.Length > 0 ? null : c, pfxPath, pw, ts, out ok); }, delegate
+            Run("Signing " + l.Count + " file(s)", delegate () { text = Signer.Sign(l, pfxPath.Length > 0 ? null : c, pfxPath, pw, ts, out ok); }, delegate ()
             {
                 result.Text = text.Replace("\n", "\r\n").Replace("\r\r\n", "\r\n");
                 Log(ok ? "Signed " + l.Count + " file(s)" : "Signing failed for one or more files. See the result.");
@@ -112,7 +134,7 @@ namespace PackVice
             List<string> l = FileList();
             if (l.Count == 0) { Error(new ArgumentException("Add the files to check.")); return; }
             string text = null;
-            Run("Checking signatures", delegate { text = Signer.Verify(l); }, delegate { result.Text = text.Replace("\n", "\r\n").Replace("\r\r\n", "\r\n"); });
+            Run("Checking signatures", delegate () { text = Signer.Verify(l); }, delegate () { result.Text = text.Replace("\n", "\r\n").Replace("\r\r\n", "\r\n"); });
         }
     }
 }
