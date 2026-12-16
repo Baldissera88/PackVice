@@ -204,9 +204,24 @@ namespace PackVice
         bool dragging;
         int grab;
         public event Action<string> Picked;
+        // The pages that have a job running: a pulsing dot beside them, also when another page shows.
+        readonly HashSet<string> busyPages = new HashSet<string>();
+        readonly Timer pulse = new Timer();
+        int pulsePhase;
+
+        public void SetBusyPages(IEnumerable<string> ids)
+        {
+            busyPages.Clear();
+            if (ids != null) foreach (string id in ids) busyPages.Add(id);
+            if (busyPages.Count > 0) { if (!pulse.Enabled) pulse.Start(); }
+            else pulse.Stop();
+            Invalidate();
+        }
 
         public ShellSidebar()
         {
+            pulse.Interval = 120;
+            pulse.Tick += delegate { pulsePhase++; Invalidate(); };
             TabStop = true;
             Cursor = Cursors.Hand;
             AccessibleName = "Main";
@@ -462,9 +477,13 @@ namespace PackVice
             int gs = Dpi.S(18);
             Glyph glyph = fold ? (folded ? Glyph.Forward : Glyph.Back) : it.Glyph;
             Color gc = fold ? T.Text3 : sel ? T.Accent : fg;
+            bool working = busyPages.Contains(it.Id);
+            int dot = Dpi.S(8);
+            int alpha = (int)(255 * (0.4f + 0.6f * (float)Math.Abs(Math.Sin(pulsePhase * 0.35))));
             if (folded)
             {
                 Draw.Icon(g, glyph, new RectangleF(r.X + (r.Width - gs) / 2f, r.Y + (r.Height - gs) / 2f, gs, gs), gc);
+                if (working) using (SolidBrush b = new SolidBrush(Color.FromArgb(alpha, T.Accent))) g.FillEllipse(b, r.Right - Dpi.S(14), r.Y + Dpi.S(6), dot, dot);
                 return;
             }
             int x = r.X + Dpi.S(14);
@@ -476,6 +495,11 @@ namespace PackVice
                 int kw = Draw.Measure(it.Key, Fonts.Small).Width;
                 Draw.Text(g, it.Key, Fonts.Small, new Rectangle(right - kw, r.Y, kw, r.Height), T.Text3, Draw.Line);
                 right -= kw + Dpi.S(6);
+            }
+            if (working)
+            {
+                using (SolidBrush b = new SolidBrush(Color.FromArgb(alpha, T.Accent))) g.FillEllipse(b, right - dot - Dpi.S(4), r.Y + (r.Height - dot) / 2, dot, dot);
+                right -= dot + Dpi.S(10);
             }
             Draw.Text(g, LabelOf(it), f, new Rectangle(x, r.Y, Math.Max(0, right - x), r.Height), fold ? T.Text3 : fg, Draw.Line);
         }
@@ -619,7 +643,7 @@ namespace PackVice
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) tip.Dispose();
+            if (disposing) { tip.Dispose(); pulse.Dispose(); }
             base.Dispose(disposing);
         }
     }

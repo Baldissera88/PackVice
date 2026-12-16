@@ -19,6 +19,36 @@ namespace PackVice
         }
     }
 
+    // The Authenticode result of one file.
+    public sealed class SignatureInfo
+    {
+        // Valid, NotSigned, HashMismatch, NotTrusted, UnknownError ... as Get-AuthenticodeSignature says it.
+        public string Status = "Unknown";
+        public string Message;
+        // The common name of the signer, like "Google LLC", and the whole subject.
+        public string Signer;
+        public string Subject;
+        public bool Valid { get { return string.Equals(Status, "Valid", StringComparison.OrdinalIgnoreCase); } }
+
+        // Reads the lines of Signer.VerifyScriptOne: "Status=...", "Message=...", "Signer=...", "Subject=...".
+        public static SignatureInfo Parse(string output)
+        {
+            SignatureInfo s = new SignatureInfo();
+            foreach (string raw in (output ?? "").Split('\n'))
+            {
+                string line = raw.Trim();
+                int eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                string k = line.Substring(0, eq), v = line.Substring(eq + 1).Trim();
+                if (k == "Status" && v.Length > 0) s.Status = v;
+                else if (k == "Message") s.Message = v;
+                else if (k == "Signer" && v.Length > 0) s.Signer = v;
+                else if (k == "Subject" && v.Length > 0) s.Subject = v;
+            }
+            return s;
+        }
+    }
+
     // Signs with Set-AuthenticodeSignature, which is built into Windows PowerShell and handles EXE, DLL, MSI, PS1 and more.
     public static class Signer
     {
@@ -116,6 +146,36 @@ exit $failed
     ''
 }
 ";
+
+        const string VerifyOneScript = @"$s = Get-AuthenticodeSignature -LiteralPath $env:PV_FILES
+'Status={0}' -f $s.Status
+'Message={0}' -f ($s.StatusMessage -replace '[\r\n]+', ' ')
+if ($s.SignerCertificate) {
+    'Signer={0}' -f $s.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+    'Subject={0}' -f $s.SignerCertificate.Subject
+}
+";
+
+        // The signature of one EXE or MSI. Never throws: a file that cannot be checked is reported as not valid.
+        public static SignatureInfo VerifyFile(string file)
+        {
+            try
+            {
+                Dictionary<string, string> env = new Dictionary<string, string>();
+                env["PV_FILES"] = file;
+                int code;
+                SignatureInfo s = SignatureInfo.Parse(RunPowerShell(VerifyOneScript, env, out code));
+                if (s.Status == "Unknown") s.Message = "The signature could not be read.";
+                return s;
+            }
+            catch (Exception ex)
+            {
+                SignatureInfo s = new SignatureInfo();
+                s.Status = "Unknown";
+                s.Message = "The signature could not be checked: " + ex.Message;
+                return s;
+            }
+        }
 
         public static string Sign(IEnumerable<string> files, SigningCert cert, string pfxPath, string pfxPassword, string timestampUrl, out bool allValid)
         {

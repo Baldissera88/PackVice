@@ -115,7 +115,7 @@ Use the test tenant.
 
 - [ ] **What is sent** shows exactly what would be sent. Turn usage data on and off. The policy `DisableUsageData` turns it off for good.
 - [ ] **Report a problem** and **Suggest a feature** show the text before it leaves, and open the GitHub form or the e-mail.
-- [ ] `policy/PackVice.admx` and `policy/en-US/PackVice.adml` load in the Group Policy editor (copy them to `PolicyDefinitions`), and every policy in them works: `DisableUpdateCheck`, `DisableUsageData`, `DisableGraphSignIn`, `GraphClientId`, `GraphTenant`, `DisableWinget`, `DisablePsadtDownload`, `LibraryFolder` and `DisableSandboxNetworking`.
+- [ ] `policy/PackVice.admx` and `policy/en-US/PackVice.adml` load in the Group Policy editor (copy them to `PolicyDefinitions`), and every policy in them works: `DisableUpdateCheck`, `DisableUsageData`, `DisableGraphSignIn`, `GraphClientId`, `GraphTenant`, `DisableWinget`, `DisablePsadtDownload`, `LibraryFolder`, `DisableSandboxNetworking` and `BlockWingetHashMismatch`.
 
 ## 13. Command line and pictures
 

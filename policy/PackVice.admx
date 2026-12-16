@@ -95,5 +95,15 @@
         <decimal value="0" />
       </disabledValue>
     </policy>
+    <policy name="BlockWingetHashMismatch" class="Machine" displayName="$(string.BlockWingetHashMismatch)" explainText="$(string.BlockWingetHashMismatch_Help)" key="Software\Policies\PackVice" valueName="BlockWingetHashMismatch">
+      <parentCategory ref="PackVice" />
+      <supportedOn ref="SUPPORTED_PackVice_3_0" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
   </policies>
 </policyDefinitions>

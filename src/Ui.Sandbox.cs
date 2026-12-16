@@ -71,6 +71,7 @@ namespace PackVice
 
         public SandboxPage()
         {
+            stepClock.Tick += delegate { TickStep(); };
             SandboxOptions d = SandboxOptions.FromSettings();
             memory = LocalUi.Number(2048, 65536, d.MemoryMB, 120);
             memory.Increment = 512;
@@ -415,6 +416,12 @@ namespace PackVice
             ClearReport();
             ResetSteps(o.TestUninstall && !string.IsNullOrEmpty(pkg.UninstallCommand));
             live.Text = "Windows Sandbox is starting. This can take a minute.";
+            liveText = "Windows Sandbox is starting";
+            runSince = stepSince = DateTime.Now;
+            stepCur = -1;
+            stepClock.Interval = 1000;
+            stepClock.Start();
+            if (Host != null) Host.SetBusy("Testing in Windows Sandbox: starting");
             start.Enabled = false;
             watch = new SandboxWatch(r.ResultsFolder, o.TimeoutMinutes);
             watch.Progress += delegate (SandboxLive l) { OnUi(delegate { ShowLive(l); }); };
@@ -435,6 +442,29 @@ namespace PackVice
         }
 
         bool uninstallRows = true;
+        // Live time of the running step, and of the whole wait, so that a long step is seen to be alive.
+        readonly System.Windows.Forms.Timer stepClock = new System.Windows.Forms.Timer();
+        DateTime stepSince, runSince;
+        int stepCur = -2;
+        string liveText = "";
+
+        void TickStep()
+        {
+            int total = (int)(DateTime.Now - runSince).TotalSeconds;
+            int secs = (int)(DateTime.Now - stepSince).TotalSeconds;
+            if (stepCur >= 0 && stepCur < steps.Items.Count && steps.Items[stepCur].SubItems[1].Text.StartsWith("Running", StringComparison.Ordinal))
+                steps.Items[stepCur].SubItems[1].Text = "Running " + BusyHints.Elapsed(secs);
+            string hint = BusyHints.For("sandbox " + liveText, total);
+            live.Text = liveText + " (" + BusyHints.Elapsed(total) + ")" + (hint != null ? "  " + hint : "");
+            if (Host != null) Host.SetBusy("Testing in Windows Sandbox: " + liveText);
+        }
+
+        void StopClock()
+        {
+            stepClock.Stop();
+            stepCur = -2;
+            if (Host != null) Host.SetBusy(null);
+        }
 
         void ResetSteps(bool withUninstall)
         {
@@ -464,19 +494,24 @@ namespace PackVice
 
         void ShowLive(SandboxLive l)
         {
-            live.Text = l.Text + (l.Step == "done" ? "." : "...");
+            liveText = l.Text + (l.Step == "done" ? "." : "...");
+            live.Text = liveText;
             int cur = StepIndex(l.Step);
+            if (cur != stepCur) { stepCur = cur; stepSince = DateTime.Now; }
+            if (!stepClock.Enabled && l.Step != "done") { stepClock.Interval = 1000; stepClock.Start(); }
             for (int i = 0; i < steps.Items.Count; i++)
             {
                 if (i >= 2 && !uninstallRows) continue;
                 string state = i < cur ? "Done" : (i == cur && l.Step != "arp-after" ? "Running" : "Waiting");
-                steps.Items[i].SubItems[1].Text = state;
+                steps.Items[i].SubItems[1].Text = state == "Running" ? "Running " + BusyHints.Elapsed((int)(DateTime.Now - stepSince).TotalSeconds) : state;
             }
+            TickStep();
         }
 
         void Finish(SandboxReport rep)
         {
             report = rep;
+            StopClock();
             start.Enabled = true;
             SandboxVerdict v = rep.Verdict(pkg != null ? pkg.ReturnCodes : null);
             ShowReport(rep, v);
@@ -764,7 +799,10 @@ namespace PackVice
                 steps.Items[0].SubItems[3].Text = "success";
                 steps.Items[0].SubItems[4].Text = "38";
                 steps.Items[1].SubItems[1].Text = "Running";
-                live.Text = "Checking the detection rule...";
+                steps.Items[1].SubItems[1].Text = "Running 7 s";
+                live.Text = "Checking the detection rule... (1 min 12 s)";
+                IBusyDisplay bd = Host as IBusyDisplay;
+                if (bd != null) bd.SetBusy("Testing in Windows Sandbox: checking the detection rule...", -1, null);
                 return;
             }
             SandboxReport rep = new SandboxReport();

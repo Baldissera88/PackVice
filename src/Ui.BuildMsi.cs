@@ -27,6 +27,8 @@ namespace PackVice
         readonly Label uninstallHint = new Label();
         Button findUninstall;
         FlatButton buildButton;
+        Card msiNote;
+        string msiNotePath;
         SandboxWatch discoverWatch;
         readonly CheckBox ignoreExit = Ui.Check("Ignore exit codes of the commands (otherwise anything but 0 fails and rolls back)", false);
         readonly CheckBox uninstallOnUpgrade = Ui.Check("Also run the uninstall command when a newer version of this MSI replaces it", false);
@@ -46,6 +48,19 @@ namespace PackVice
             AddHeadButton(Parts.Side("Save project...", Glyph.Save, delegate { SaveProject(); }));
 
             PageStack stack = new PageStack();
+
+            Label noteText = new Label();
+            noteText.Text = "Windows Installer cannot run an MSI from inside another MSI. Use the MSI as it is, or change it with an MST transform.";
+            noteText.AutoSize = true;
+            noteText.Tag = "muted";
+            noteText.MaximumSize = new Size(Dpi.S(900), 0);
+            noteText.Margin = new Padding(0, 0, 0, Dpi.S(6));
+            msiNote = Parts.CardOf("This is already an MSI. You do not need to wrap it.", noteText, Parts.Wrap(
+                Parts.Head("Test in Sandbox", Glyph.Sandbox, delegate { TestMsiFile(msiNotePath); }),
+                Parts.Side("Intune package", Glyph.Package, delegate { MsiToIntune(msiNotePath); }),
+                Parts.Side("Make an MST", Glyph.Rows, delegate { Go(PageIds.MsiEditor, Handoff.ForPath(msiNotePath)); })));
+            msiNote.Visible = false;
+            stack.Add(msiNote);
 
             FieldGrid g = Parts.Grid();
             g.Add("Product name", name);
@@ -73,7 +88,7 @@ namespace PackVice
                 Parts.Side("Add files...", Glyph.Plus, delegate { AddFiles(); }),
                 Parts.Side("Remove", Glyph.Trash, delegate { RemoveSelected(); }),
                 Parts.Side("Shortcut to selected", Glyph.Pin, delegate { AddShortcut(); }),
-                Parts.Side("Run selected on install", Glyph.Code, delegate { if (Selected() != null) install.Text = MsiProject.CommandFor(Selected().RelativePath, ""); }));
+                Parts.Side("Run selected on install", Glyph.Code, delegate { RunSelected(); }));
             stack.Add(Parts.CardOf("Files", files, fileButtons));
 
             shortcuts.AllowUserToAddRows = false;
@@ -147,6 +162,9 @@ namespace PackVice
             shortcuts.Rows.Clear();
             shortcuts.Rows.Add("notes.exe", "Example Notes", true, false, "");
             // --select wrap: a setup EXE wrapped, with the guess for its uninstall command.
+            IBusyDisplay bd = Host as IBusyDisplay;
+            if (r != null && r.Select == "building" && bd != null) bd.SetBusy("Building Example Notes 4.2.1.msi...", -1, delegate { });
+            if (r != null && r.Select == "msi") ShowMsiNote(@"C:\Packages\Example Notes\ExampleNotes-4.2.1.msi");
             if (r != null && r.Select == "wrap")
             {
                 items.Clear();
@@ -261,6 +279,7 @@ namespace PackVice
 
         void Clear()
         {
+            msiNote.Visible = false;
             uninstallHint.Visible = false;
             items.Clear();
             RefreshFiles();
@@ -308,6 +327,13 @@ namespace PackVice
                 return;
             }
             string setup = pkg.SetupPath;
+            if (MsiWrapRules.IsMsiFile(setup))
+            {
+                Clear();
+                ShowMsiNote(setup);
+                Log(Path.GetFileName(setup) + " is already an MSI, so it is not wrapped. Test it, package it for Intune or make an MST.");
+                return;
+            }
             if (ScriptCompiler.IsScript(setup)) PrefillScript(setup, pkg.Notes == "include-folder", pkg.Name);
             else PrefillWrap(setup, pkg.InstallCommand);
             if (!string.IsNullOrEmpty(pkg.Name)) name.Text = pkg.Name;
@@ -336,6 +362,10 @@ namespace PackVice
             string args = silentArgs == null ? "/S" : MsiProject.ArgumentsAfter(silentArgs, file);
             install.Text = args != null ? MsiProject.CommandFor(file, args) : silentArgs;
             location.SelectedIndex = 1;
+            // The wrapper follows the installer: a 32-bit setup gives a 32-bit MSI.
+            PeInfo wrapPe = null;
+            try { wrapPe = Analyzer.ReadPe(exe); } catch (Exception) { }
+            arch.SelectedIndex = MsiWrapRules.Is64Bit(wrapPe) ? 0 : 1;
             SuggestOutput(Path.GetDirectoryName(exe));
             Log("Wrapping " + Path.GetFileName(exe) + ". Check the install command, and add the vendor's silent uninstall command so removing the MSI removes the app.");
             GuessUninstall(exe, file);
@@ -530,6 +560,8 @@ namespace PackVice
         {
             MsiProject p = Gather();
             string outFile = output.Text.Trim().Trim('"');
+            PackageFile runsMsi = MsiWrapRules.MsiRunBy(p.Files, p.InstallCommand, p.UninstallCommand);
+            if (runsMsi != null) { ShowMsiNote(runsMsi.Source); return; }
             try
             {
                 MsiBuilder.Validate(p);
@@ -558,6 +590,13 @@ namespace PackVice
             if (string.IsNullOrEmpty(msi) || !File.Exists(msi)) msi = output.Text.Trim().Trim('"');
             if (string.IsNullOrEmpty(msi) || !File.Exists(msi))
             {
+                PackageFile setup = MsiWrapRules.SoleSetup(items);
+                if (setup != null && File.Exists(setup.Source))
+                {
+                    int pick = Dlg.Choose(FindForm(), AppInfo.Name, "The MSI is not built yet.\r\n\r\nTest " + setup.RelativePath + " as it is in Windows Sandbox, or build the MSI first?", "Test " + setup.RelativePath, "Build the MSI first");
+                    if (pick == 0) TestSetup(setup);
+                    return;
+                }
                 Ui.Notify(FindForm(), "Build the MSI first. Test in Sandbox then installs and uninstalls it in a clean Windows Sandbox.", AppInfo.Name);
                 return;
             }
@@ -570,6 +609,40 @@ namespace PackVice
                 pkg.InstallCommand = "msiexec /i \"" + pkg.SetupFile + "\" /qn /norestart";
             }
             if (!Go(PageIds.Sandbox, Handoff.ForPackage(HandoffActions.Test, pkg))) Log("Test in Sandbox is not available in this build.");
+        }
+
+        void TestSetup(PackageFile setup)
+        {
+            AppPackage pkg = MsiWrapRules.PackageForSetup(setup, install.Text, Services.GuessPackage);
+            if (!Go(PageIds.Sandbox, Handoff.ForPackage(HandoffActions.Test, pkg))) Log("Test in Sandbox is not available in this build.");
+        }
+
+        void TestMsiFile(string path)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+            TestSetup(new PackageFile(path, Path.GetFileName(path)));
+        }
+
+        void MsiToIntune(string path)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+            AppPackage pkg = MsiWrapRules.PackageForSetup(new PackageFile(path, Path.GetFileName(path)), null, Services.GuessPackage);
+            Go(PageIds.IntunePackage, Handoff.ForPackage(HandoffActions.Prefill, pkg));
+        }
+
+        void ShowMsiNote(string path)
+        {
+            msiNotePath = path;
+            msiNote.Visible = true;
+        }
+
+        // Run selected on install: not for an MSI, which cannot be started from inside an MSI.
+        void RunSelected()
+        {
+            PackageFile f = Selected();
+            if (f == null) return;
+            if (MsiWrapRules.IsMsiFile(f.RelativePath)) { ShowMsiNote(f.Source); return; }
+            install.Text = MsiProject.CommandFor(f.RelativePath, "");
         }
 
         void SaveProject()

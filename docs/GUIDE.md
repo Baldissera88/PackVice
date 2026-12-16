@@ -38,7 +38,8 @@ All apps, names, tenants and computers in the pictures are made up.
 | Sidebar | The pages in four groups: **Start** (Home, Library), **Inspect** (Analyze, Installed apps, Winget, MSI editor, Compare and check), **Build** (Build MSI, Script to EXE / MSI, EXE version and icon, PSADT package, Sign) and **Intune** (Intune package, Test in Sandbox, Publish to Intune). **Settings** is at the bottom. **Fold** shows only the icons. The sidebar also folds by itself in a narrow window |
 | Top bar | Back and Forward, **Open**, a search box that opens the command palette, and the theme button |
 | Page | The page you chose. The buttons of the page are in its head, and they are also in the command palette |
-| Activity panel | At the bottom, with Ctrl+J. A line for each thing PackVice did: files read, commands built, calls to Microsoft Graph, downloads. It also lists command line options that PackVice did not understand |
+| Busy strip | Under the top bar while PackVice works: what it does, how long, a hint when it takes long, and Cancel where the job can be cancelled. A dot beside the page in the sidebar pulses, and the window title says "working" |
+| Activity panel | At the bottom, with Ctrl+J. Drag its top edge to change the height. A line for each thing PackVice did: files read, commands built, calls to Microsoft Graph, downloads. It also lists command line options that PackVice did not understand |
 | Status | The version, and a note with **Install** when a new version is out |
 
 **Open** (Ctrl+O) or a file dropped anywhere in the window opens the file on the right page: an MSI or MST in the **MSI editor**, an `.intunewin` in **Intune package**, a script in **Script to EXE / MSI**, a `.pvproj` or a folder in **Build MSI**, a `.pvapp` in **Library**, and any other file in **Analyze**.
@@ -145,7 +146,11 @@ The **Winget** page looks an app up in the winget community catalog and download
 
 PackVice reads the catalog itself, with no need for winget on the PC. The first time you use the page it downloads the catalog index (about 10 to 20 MB) and keeps a copy. It refreshes the copy when it is older than the number of hours in Settings > Winget (24 by default). **Refresh index** does it now.
 
-**Downloads are checked.** The download must have a SHA256 in the winget manifest, or PackVice refuses it. If the file does not match, PackVice deletes it and says so. The installer comes from the vendor's own address, not from Microsoft or GitHub.
+**Downloads are checked.** The download must have a SHA256 in the winget manifest, or PackVice refuses it. If the file does not match, PackVice keeps it apart in a temporary folder, checks it and asks you (below). Nothing is installed or opened. The installer comes from the vendor's own address, not from Microsoft or GitHub.
+
+**When the file has changed.** Some vendors, Google for example, serve their newest build at one fixed address, so the hash in the manifest is old as soon as they update (winget itself fails the same way). PackVice then opens a window with the expected and the actual SHA256, the signature of the file (the signer and whether it is valid), and the product name and version in the file against the version in the manifest. **Keep the file** is on only when the signature is valid. When the signer does not look like the publisher of the manifest, the window warns you. A file that is not signed, or has an invalid signature, can only be deleted, and the window says why. **Open the release page** opens the homepage of the manifest. A kept file goes to the download folder under its real name, and Build MSI, Intune package, Publish and Test in Sandbox get its real version, product code and SHA256, with a note that it differs from the manifest. An administrator can forbid keeping with the policy `BlockWingetHashMismatch`: the file is then always deleted.
+
+**An MSI from winget.** When the installer is an MSI (type msi or wix) it needs no wrapping: **Build MSI** is off, and the next steps are **Intune package**, **Test in Sandbox**, **Publish to Intune**, **PSADT package** and **Make an MST** (a transform in the MSI editor).
 
 **Silent switches.** When the manifest has none, PackVice uses the usual ones for the type: `/qn /norestart` for MSI, `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-` for Inno Setup, `/S` for NSIS, `/quiet /norestart` for WiX Burn. For a plain EXE it has none and says so. MSIX and APPX packages are not Win32 apps: add them to Intune as line-of-business apps. A winget app may need a different uninstall command than the one PackVice fills in. Test it.
 
@@ -427,6 +432,7 @@ Select **Settings** in the sidebar (Ctrl+,). The search box at the top finds a s
 | Turn off the PSADT download | `DisablePsadtDownload` = 1 | The page only writes the script |
 | Library folder | `LibraryFolder` (text) | Fixes the library folder |
 | Turn off networking in the sandbox | `DisableSandboxNetworking` = 1 | The sandbox always starts without networking |
+| Do not keep a winget download that differs from the manifest | `BlockWingetHashMismatch` = 1 | A download with another hash than the manifest is always deleted |
 
 ## Updates
 
@@ -502,7 +508,9 @@ If the browser shows nothing or no answer comes back, a proxy or a security prod
 
 **Winget says GitHub's limit is used up.** The catalog fallback uses the GitHub API, which allows 60 requests an hour per network address. Wait until the time the page names, or use the search, which reads the index and does not use the API. If the index cannot be read, the page says the format is not known and offers **Look up by ID**.
 
-**A winget download is refused.** The manifest has no SHA256 for it, or the file did not match the hash and was deleted. PackVice does not keep a download it cannot check.
+**A winget download is refused.** The manifest has no SHA256 for it, or the file did not match the hash and you deleted it, it was not signed, or the policy `BlockWingetHashMismatch` is on. PackVice does not keep a download it cannot check. When the signature is valid and the only difference is that the vendor has a newer build, choose **Keep the file** in the window.
+
+**Build MSI says "This is already an MSI".** An MSI cannot run from inside another MSI. Test it in the sandbox, package it for Intune as it is, or change it with an MST transform.
 
 **The PSADT download is blocked.** A proxy or the policy `DisablePsadtDownload` is stopping it. Use **Script only**, then download the PSAppDeployToolkit 4 template yourself from its releases page and copy its files into the folder, except `Invoke-AppDeployToolkit.ps1` and `Files`.
 

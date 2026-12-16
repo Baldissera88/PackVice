@@ -224,6 +224,7 @@ namespace PackVice
         public const string DisablePsadtDownload = "DisablePsadtDownload"; // DWORD 1: script only
         public const string LibraryFolder = "LibraryFolder";             // string: fixed library folder (shared)
         public const string DisableSandboxNetworking = "DisableSandboxNetworking"; // DWORD 1
+        public const string BlockHashMismatch = "BlockWingetHashMismatch"; // DWORD 1: a winget download that differs from the manifest is always deleted
     }
 
     // Names of the anonymous usage counters. Count them with Usage.Count. Never put a file, app, tenant or computer name in a counter.
@@ -503,6 +504,13 @@ namespace PackVice
         // Any https host when expectedSha256 is given; otherwise only the allow-list. The file is deleted when the hash
         // does not match (Status -2) or the download fails.
         HttpResult Download(string url, string targetFile, string expectedSha256, long maxBytes, Action<long, long> progress, CancellationToken cancel);
+    }
+
+    // An IHttp that can keep a download whose hash did not match, so that it can be checked. The file is moved to
+    // quarantineFile (Status -2, Sha256 is the real hash) instead of being deleted. The caller deletes it.
+    public interface IQuarantineHttp : IHttp
+    {
+        HttpResult Download(string url, string targetFile, string expectedSha256, long maxBytes, Action<long, long> progress, CancellationToken cancel, string quarantineFile);
     }
 
     public sealed class GraphResponse

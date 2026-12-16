@@ -156,7 +156,10 @@ namespace PackVice
         {
             if (InvokeRequired) { try { BeginInvoke(new Action<string, int, Action>(SetBusy), text, percent, cancel); } catch (Exception) { } return; }
             busy.Set(text, percent, cancel);
+            if (IsShot && text != null) busy.ShotStarted(72);
             Cursor = text == null ? Cursors.Default : Cursors.AppStarting;
+            sidebar.SetBusyPages(ToolPage.BusyPageIds());
+            Text = text == null ? AppInfo.Name : AppInfo.Name + " \u2014 working\u2026";
         }
 
         public void Note(string text)

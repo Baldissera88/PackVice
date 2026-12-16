@@ -17,7 +17,7 @@ namespace PackVice
         readonly PageHead head = new PageHead();
         readonly Panel body = new Panel();
         bool busy;
-        string busyText;
+        string busyText, lastBusyText;
 
         // True while a Run job of this page works.
         public bool IsBusy { get { return busy; } }
@@ -35,6 +35,14 @@ namespace PackVice
             public IJob Job;
         }
         static readonly List<RunningJob> running = new List<RunningJob>();
+
+        // The ids of the pages that have a job running.
+        public static List<string> BusyPageIds()
+        {
+            List<string> l = new List<string>();
+            foreach (RunningJob r in running) if (!l.Contains(r.Page.Id)) l.Add(r.Page.Id);
+            return l;
+        }
 
         static void ShowTop()
         {
@@ -170,6 +178,7 @@ namespace PackVice
             Enabled = false;
             busy = true;
             this.busyText = busyText;
+            lastBusyText = busyText;
             RunningJob entry = new RunningJob();
             entry.Page = this;
             entry.Text = busyText;
@@ -177,10 +186,13 @@ namespace PackVice
             entry.Job = job;
             running.Add(entry);
             ShowTop();
+            bool ok = false;
+            DateTime began = DateTime.Now;
             try
             {
                 await Task.Run(delegate { work(job); });
                 if (done != null) done();
+                ok = true;
             }
             catch (OperationCanceledException) { Log("Cancelled."); }
             catch (Exception ex) { Error(ex); }
@@ -192,6 +204,8 @@ namespace PackVice
                 running.Remove(entry);
                 if (running.Count > 0) ShowTop();
                 else if (Host != null) Host.SetBusy(null);
+                // A short message in the shell when a job ends well, so that the end is not only a line in the Activity panel.
+                if (ok && withJob && (DateTime.Now - began).TotalSeconds >= 3 && Host != null && !string.IsNullOrEmpty(entry.Text)) Host.Note(BusyHints.Done(this.lastBusyText));
             }
         }
 

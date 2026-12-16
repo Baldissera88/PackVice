@@ -6,12 +6,40 @@ All versions of PackVice, newest first.
 
 | Version | Highlights | Upgrade |
 |---|---|---|
-| **3.0.2** (latest) | Easier to read in the dark themes, a shorter Test in Sandbox page, and the sandbox now finds what an uninstall leaves behind and helps you fix the uninstall command | Run the 3.0.2 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build |
+| **3.0.3** (latest) | A winget download that differs from the manifest can be checked and kept, an MSI is no longer wrapped in an MSI, a clearer busy strip and a clearer Activity panel | Run the 3.0.3 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build |
+| 3.0.2 | Easier to read in the dark themes, a shorter Test in Sandbox page, and the sandbox now finds what an uninstall leaves behind and helps you fix the uninstall command | |
 | 3.0.1 | Wrap EXE in MSI no longer repeats the setup file in the install command, and Test in Sandbox reports a step that stops without a result at once | |
 | 3.0.0 | Publish to Intune, Test in Sandbox, Installed apps, Winget lookup, Compare and check for MSI files, PSADT packages and an app library, in the new Vice layout with a sidebar, six themes and a command palette | |
 | 0.0.2 | First public preview: Analyze, MSI editor with MST transforms, Build MSI, Script to EXE / MSI, EXE version and icon, Intune package, Sign | |
 
 ![PackVice Home in the Vice theme](docs/images/home.png)
+
+## PackVice 3.0.3
+
+16 December 2026.
+
+| | |
+|---|---|
+| Product code | `{3DC836D1-1BC8-459B-AA56-F9C2CA581F88}` |
+| Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (unchanged) |
+| Files | `PackVice.msi`, `PackVice.exe`, `SHA256SUMS.txt` |
+
+### Changed in 3.0.3
+
+- **Winget** keeps a download whose SHA256 differs from the manifest in a temporary folder instead of deleting it, and checks it: the signature (signer and status) and the product name, version, publisher and product code of the file. Vendors such as Google serve their newest build at a fixed address, so the manifest hash is old as soon as they update. A window shows the expected and the actual hash, the signature, the version in the file against the manifest, and the reason. **Keep the file** is on only for a valid signature (a signer that does not look like the manifest publisher gives a warning). Otherwise only **Delete it** is offered, with the reason. **Open the release page** opens the homepage of the manifest.
+- A kept file goes to the download folder under its real name, and the package handed to Build MSI, Intune package, Publish and Test in Sandbox has the version, product code and SHA256 of the file, with a note that it differs from the manifest. The Activity panel logs it.
+- The policy `BlockWingetHashMismatch` (DWORD 1) always deletes a download that differs from the manifest. The window then says it is blocked by policy. It is in the ADMX and ADML files, in Settings > Winget and in the policy tables.
+- **Winget**: for an installer that is an MSI already (type msi or wix, or a .msi file) **Build MSI** is off with the hint "Already an MSI - use it directly", and **Make an MST** opens the MSI editor with the file. The next steps are listed in the order Intune package, Test in Sandbox, Publish to Intune, PSADT package.
+- **Build MSI** does not try to wrap an MSI. When it gets one (from Winget, with Add files and Run selected on install, or in the commands) it shows "This is already an MSI. You do not need to wrap it." with **Test in Sandbox**, **Intune package** and **Make an MST**, instead of an error. An MSI that is not run on install is still an ordinary file of the package. **Test in Sandbox** before a build offers to test the single setup file as it is.
+- **Build MSI** from a 32-bit setup sets the architecture to 32-bit. A wrapped EXE still installs to ProgramData.
+- The **busy strip** is taller and in the accent colour. It fills when the percent is known and slides when it is not, shows what is going on in words, how long it has gone on (for example 1 min 12 s), a hint when the wait is long, and **Cancel**. A dot in the sidebar row of the page that works pulses, also when another page shows, and the window title says "working". A job that took longer than 3 seconds ends with a short note in the top bar.
+- **Test in Sandbox** shows the running step with its seconds ("Running 38 s"), the total time, and hints while Windows Sandbox starts and while an install runs long.
+- The **Activity** panel is easy to tell from the page: a stronger border, a shadow above it, a strip with a colour of its own, the title in bold and a little more height. When it is open it can be made taller or lower by dragging its top edge (the grip dots). PackVice remembers the height.
+
+### Fixed in 3.0.3
+
+- Winget: "The download did not match the SHA256 in the manifest. The file was deleted." for apps like Google Chrome, whose installer address always serves the newest build, left no way forward. The file can now be checked and kept.
+- Build MSI said "An MSI cannot run another MSI during its own installation" and then "Build the MSI first" for an MSI from Winget.
 
 ## PackVice 3.0.2
 
@@ -146,17 +174,18 @@ PackVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs o
 
 | Package | How to upgrade from an earlier version |
 |---|---|
-| PackVice.msi | Run the 3.0.2 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build in place, with no uninstall needed |
+| PackVice.msi | Run the 3.0.3 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build in place, with no uninstall needed |
 | PackVice.exe (portable) | Use the new PackVice.exe. Your settings stay |
 
 | MSI setting | Value |
 |---|---|
 | Install command | `msiexec /i PackVice.msi /qn` |
-| Uninstall command | `msiexec /x {ED793713-952F-4FCF-AC33-2632D16FB7EF} /qn` |
+| Uninstall command | `msiexec /x {3DC836D1-1BC8-459B-AA56-F9C2CA581F88} /qn` |
+| Product code (3.0.3) | `{3DC836D1-1BC8-459B-AA56-F9C2CA581F88}` |
 | Product code (3.0.2) | `{ED793713-952F-4FCF-AC33-2632D16FB7EF}` |
 | Product code (3.0.1) | `{2C82D528-74D3-4860-B806-B93E777E9A3A}` |
 | Product code (3.0.0) | `{255F8BB8-0644-442D-87C2-D17B1E80B15F}` |
 | Product code (0.0.2) | `{BD186A9A-6FF3-45B9-8012-CDE80918EB50}` |
 | Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (the same for every version) |
 
-In Intune or Configuration Manager, add 3.0.2 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.
+In Intune or Configuration Manager, add 3.0.3 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.
