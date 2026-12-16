@@ -6,10 +6,27 @@ All versions of PackVice, newest first.
 
 | Version | Highlights | Upgrade |
 |---|---|---|
-| **3.0.0** (latest) | Publish to Intune, Test in Sandbox, Installed apps, Winget lookup, Compare and check for MSI files, PSADT packages and an app library, in the new Vice layout with a sidebar, six themes and a command palette | Run the 3.0.0 MSI. It replaces 0.0.2 |
+| **3.0.1** (latest) | Wrap EXE in MSI no longer repeats the setup file in the install command, and Test in Sandbox reports a step that stops without a result at once | Run the 3.0.1 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build |
+| 3.0.0 | Publish to Intune, Test in Sandbox, Installed apps, Winget lookup, Compare and check for MSI files, PSADT packages and an app library, in the new Vice layout with a sidebar, six themes and a command palette | |
 | 0.0.2 | First public preview: Analyze, MSI editor with MST transforms, Build MSI, Script to EXE / MSI, EXE version and icon, Intune package, Sign | |
 
 ![PackVice Home in the Vice theme](docs/images/home.png)
+
+## PackVice 3.0.1
+
+16 December 2026.
+
+| | |
+|---|---|
+| Product code | `{2C82D528-74D3-4860-B806-B93E777E9A3A}` |
+| Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (unchanged) |
+| Files | `PackVice.msi`, `PackVice.exe`, `SHA256SUMS.txt` |
+
+### Fixed in 3.0.1
+
+- **Wrap EXE in MSI** put the name of the setup file twice in the install command, for example `"[INSTALLDIR]setup.exe" setup.exe /S`. The installer got an argument it did not know, and the MSI failed with error 1722 and exit code 1603. The command now has the setup file once. Rebuild MSIs that you wrapped with 3.0.0.
+- **Test in Sandbox** waited for the whole time limit when an install or uninstall step stopped without a result. It now reports the step at once.
+- **Test in Sandbox** runs the steps from a local copy inside the sandbox, so the SYSTEM account never needs the shared folders. Each step now writes its own log, `logs\step-install.log` and the others, next to the installer logs.
 
 ## PackVice 3.0.0
 
@@ -102,15 +119,16 @@ PackVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs o
 
 | Package | How to upgrade from an earlier version |
 |---|---|
-| PackVice.msi | Run the 3.0.0 MSI. It replaces 0.0.2 and the 1.0.0 test build in place, with no uninstall needed |
+| PackVice.msi | Run the 3.0.1 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build in place, with no uninstall needed |
 | PackVice.exe (portable) | Use the new PackVice.exe. Your settings stay |
 
 | MSI setting | Value |
 |---|---|
 | Install command | `msiexec /i PackVice.msi /qn` |
-| Uninstall command | `msiexec /x {255F8BB8-0644-442D-87C2-D17B1E80B15F} /qn` |
+| Uninstall command | `msiexec /x {2C82D528-74D3-4860-B806-B93E777E9A3A} /qn` |
+| Product code (3.0.1) | `{2C82D528-74D3-4860-B806-B93E777E9A3A}` |
 | Product code (3.0.0) | `{255F8BB8-0644-442D-87C2-D17B1E80B15F}` |
 | Product code (0.0.2) | `{BD186A9A-6FF3-45B9-8012-CDE80918EB50}` |
 | Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (the same for every version) |
 
-In Intune or Configuration Manager, add 3.0.0 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.
+In Intune or Configuration Manager, add 3.0.1 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.

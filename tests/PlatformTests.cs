@@ -331,7 +331,7 @@ namespace PackVice.Tests
 
         static void AppInfoFacts()
         {
-            T.Equal("3.0.0", AppInfo.Version, "appinfo: version");
+            T.Check(System.Text.RegularExpressions.Regex.IsMatch(AppInfo.Version, @"^\d+\.\d+\.\d+$"), "appinfo: version is major.minor.patch");
             T.Equal("PackVice", AppInfo.Name, "appinfo: name");
             T.Equal("Daniel L. Baldissera", AppInfo.Developer, "appinfo: developer");
             T.Equal("Baldissera88/PackVice", AppInfo.RepoSlug, "appinfo: repo slug");

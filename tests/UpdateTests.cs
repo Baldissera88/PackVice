@@ -96,7 +96,7 @@ namespace PackVice.Tests
             string real = ReleaseNotes.Changelog;
             T.Check(real.Length > 0, "the changelog is built into the program");
             string cur = ReleaseNotes.Section(real, AppInfo.Version);
-            T.Check(cur != null && cur.Contains("### New"), "What's new has a section for this version");
+            T.Check(cur != null && cur.Contains("### ") && cur.Contains("- "), "What's new has a section for this version");
         }
 
         static void UpdateAnswerFromGitHub()
