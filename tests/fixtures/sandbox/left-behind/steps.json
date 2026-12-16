@@ -3,7 +3,7 @@
     "steps":  [
         {
             "name":  "install",
-            "command":  "msiexec /i \"ContosoArchiverSetup.msi\" /qn /norestart /l*v C:\\PackVice\\Local\\Results\\logs\\install-msi.log",
+            "command":  "msiexec /i \"ExampleArchiverSetup.msi\" /qn /norestart /l*v C:\\PackVice\\Local\\Results\\logs\\install-msi.log",
             "exitCode":  0,
             "startedUtc":  "2026-12-15T10:01:02Z",
             "endedUtc":  "2026-12-15T10:01:40Z",
@@ -40,20 +40,20 @@
         {
             "keyPath":  "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{3D9A7E15-84C2-4B60-A1F3-6E2C0B5D7A98}",
             "view32":  false,
-            "displayName":  "Contoso Archiver",
+            "displayName":  "Example Archiver",
             "displayVersion":  "26.6.0",
-            "publisher":  "Contoso Tools",
+            "publisher":  "Example Tools",
             "uninstallString":  "MsiExec.exe /X{3D9A7E15-84C2-4B60-A1F3-6E2C0B5D7A98}",
             "quietUninstallString":  null,
             "productCode":  "{3D9A7E15-84C2-4B60-A1F3-6E2C0B5D7A98}"
         },
         {
-            "keyPath":  "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Contoso Archiver",
+            "keyPath":  "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Example Archiver",
             "view32":  false,
-            "displayName":  "Contoso Archiver 26.06",
+            "displayName":  "Example Archiver 26.06",
             "displayVersion":  "26.06",
-            "publisher":  "Contoso Tools",
-            "uninstallString":  "\"C:\\Program Files\\Contoso Archiver\\Uninstall.exe\"",
+            "publisher":  "Example Tools",
+            "uninstallString":  "\"C:\\Program Files\\Example Archiver\\Uninstall.exe\"",
             "quietUninstallString":  null,
             "productCode":  null
         }
@@ -64,12 +64,12 @@
     "error":  null,
     "arpLeft":  [
         {
-            "keyPath":  "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Contoso Archiver",
+            "keyPath":  "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Example Archiver",
             "view32":  false,
-            "displayName":  "Contoso Archiver 26.06",
+            "displayName":  "Example Archiver 26.06",
             "displayVersion":  "26.06",
-            "publisher":  "Contoso Tools",
-            "uninstallString":  "\"C:\\Program Files\\Contoso Archiver\\Uninstall.exe\"",
+            "publisher":  "Example Tools",
+            "uninstallString":  "\"C:\\Program Files\\Example Archiver\\Uninstall.exe\"",
             "quietUninstallString":  null,
             "productCode":  null
         }

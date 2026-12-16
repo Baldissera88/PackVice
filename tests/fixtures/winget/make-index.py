@@ -15,7 +15,7 @@ PACKAGES = [
     ("ExampleSoftware.ExampleNotes", "Example Notes", "examplenotes", "4.10.0", ["notes", "sample"]),
     ("ExampleSoftware.SampleSync", "Sample Sync", "samplesync", "2.2.0", ["sync", "sample"]),
     ("ExamplesLtd.DemoViewer", "Demo Viewer", None, "1.0.3", ["viewer"]),
-    ("Contoso.Unrelated", "Unrelated Tool", "unrelated", "9.0", []),
+    ("OtherVendor.Unrelated", "Unrelated Tool", "unrelated", "9.0", []),
 ]
 
 

@@ -398,8 +398,8 @@ namespace PackVice.Tests
             SandboxReport left = SandboxResults.Read(Fx("left-behind"));
             List<UninstallChoice> c = SandboxFix.Choices(left, true);
             T.Equal(1, c.Count, "fix: one choice for the entry that stays");
-            T.Equal("Contoso Archiver 26.06", c[0].Entry.DisplayName, "fix: the entry that stays");
-            T.Equal("\"C:\\Program Files\\Contoso Archiver\\Uninstall.exe\" /S", c[0].Command, "fix: NSIS uninstall made silent");
+            T.Equal("Example Archiver 26.06", c[0].Entry.DisplayName, "fix: the entry that stays");
+            T.Equal("\"C:\\Program Files\\Example Archiver\\Uninstall.exe\" /S", c[0].Command, "fix: NSIS uninstall made silent");
             T.Check(c[0].Note != null && c[0].Note.Contains("NSIS"), "fix: says how");
             T.Check(SandboxFix.Needed(left, true), "fix: needed when an entry stays");
             T.Check(!SandboxFix.Needed(SandboxResults.Read(Fx("pass")), true), "fix: not needed after a clean pass");
@@ -476,13 +476,13 @@ namespace PackVice.Tests
             SandboxReport left = SandboxResults.Read(Fx("left-behind"));
             T.Equal(2, left.ArpNew.Count, "left-behind: two new entries");
             T.Equal(1, left.ArpLeft.Count, "left-behind: one stays");
-            T.Equal("Contoso Archiver 26.06", left.ArpLeft[0].DisplayName, "left-behind: the entry of the inner setup stays");
+            T.Equal("Example Archiver 26.06", left.ArpLeft[0].DisplayName, "left-behind: the entry of the inner setup stays");
             v = left.Verdict(null);
             T.Equal(SandboxOutcome.PassedWithWarnings, v.Outcome, "left-behind: passed with warnings");
             T.Equal("Passed with warnings", v.Headline, "left-behind: headline");
             T.Equal(0, v.Problems.Count, "left-behind: no problem");
             T.Equal(1, v.Warnings.Count, "left-behind: one warning");
-            T.Check(v.Warnings[0].Contains("Left behind after the uninstall") && v.Warnings[0].Contains("Contoso Archiver 26.06"), "left-behind: the warning names the entry");
+            T.Check(v.Warnings[0].Contains("Left behind after the uninstall") && v.Warnings[0].Contains("Example Archiver 26.06"), "left-behind: the warning names the entry");
             T.Check(v.IsPass, "left-behind: counts as a pass");
             T.Equal(0, SandboxResults.Read(Fx("pass")).Verdict(null).Warnings.Count, "pass: no warnings");
             left.Steps.Find(delegate (SandboxStep st) { return st.Name == "uninstall"; }).ExitCode = 1605;

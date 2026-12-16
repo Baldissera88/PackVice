@@ -31,6 +31,7 @@ All versions of PackVice, newest first.
 - **Test in Sandbox** reads the uninstall entries a third time after the uninstall. Entries that the install added and the uninstall did not remove are listed as **Left behind after the uninstall**, and the verdict is **Passed with warnings**. A wrapper that installs another setup is the usual cause, for example an MSI that runs `setup.exe /S` and removes only its own entry. **Passed** now means the uninstall left nothing of the install behind.
 - **Fix the uninstall** shows in the report when something is left behind or the package has no uninstall command. It makes a silent uninstall command from the new entry (the quiet uninstall string, the product code of an MSI, or the uninstall string made silent). You can edit it, then **Test again with this uninstall command**, or **Use it in the package**, which hands it back to the page the package came from. For Build MSI the MSI must be built again, and the page says so.
 - **Build MSI** has **Find the uninstall command** next to the uninstall command of a wrapped EXE. It installs the setup EXE once in Windows Sandbox, reads the new uninstall entries and fills in the silent uninstall of the main one, with a choice when there are several. When the installer type is known (Inno Setup, NSIS, WiX Burn, Advanced Installer), a first guess is filled in at once and marked as a guess.
+- **Build MSI** has **Test in Sandbox**. After a build PackVice asks whether to test the new MSI, and a fix for the uninstall comes back to Build MSI.
 
 ### Fixed in 3.0.2
 
