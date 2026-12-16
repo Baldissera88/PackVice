@@ -56,6 +56,33 @@ namespace PackVice
             return list;
         }
 
+        // The arguments of a command that starts with the setup file itself ("setup.exe /S", "\"C:\\x\\setup.exe\" /S"), or null
+        // when the command starts with another program.
+        public static string ArgumentsAfter(string command, string fileName)
+        {
+            if (string.IsNullOrEmpty(command) || string.IsNullOrEmpty(fileName)) return null;
+            string c = command.Trim();
+            string first, rest;
+            if (c.StartsWith("\""))
+            {
+                int end = c.IndexOf('"', 1);
+                if (end < 0) return null;
+                first = c.Substring(1, end - 1);
+                rest = c.Substring(end + 1);
+            }
+            else
+            {
+                int sp = c.IndexOf(' ');
+                first = sp < 0 ? c : c.Substring(0, sp);
+                rest = sp < 0 ? "" : c.Substring(sp + 1);
+            }
+            int slash = Math.Max(first.LastIndexOf('\\'), first.LastIndexOf('/'));
+            string name = slash >= 0 ? first.Substring(slash + 1) : first;
+            if (name.StartsWith("[INSTALLDIR]", StringComparison.OrdinalIgnoreCase)) name = name.Substring(12);
+            if (!string.Equals(name, fileName, StringComparison.OrdinalIgnoreCase)) return null;
+            return rest.Trim();
+        }
+
         // Default silent command line for running a payload file from the install folder.
         public static string CommandFor(string relativePath, string arguments)
         {
