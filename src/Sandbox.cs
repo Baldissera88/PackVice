@@ -176,6 +176,9 @@ namespace PackVice
         public const string Tools = @"C:\PackVice\Tools";
         public const string Results = @"C:\PackVice\Results";
         public const string Work = @"C:\PackVice\Work";
+        // A local copy of Tools and a local results folder. The steps run from here, so the SYSTEM account never needs the shared folders.
+        public const string Local = @"C:\PackVice\Local";
+        public const string LocalLogs = @"C:\PackVice\Local\Results\logs";
         public const string RunScript = @"C:\PackVice\Tools\run.ps1";
     }
 
