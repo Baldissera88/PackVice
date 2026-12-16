@@ -570,6 +570,12 @@ namespace PackVice
         {
             if (sandboxWork == null) return;
             StopClock();
+            // In Wait mode, tell the sandbox to finish too, so it does not sit open until its own time limit.
+            if (waitingForUser && !requestSent && run != null)
+            {
+                try { SandboxRequests.WriteFinish(run.ResultsFolder, requestId + 1); requestId++; requestSent = true; }
+                catch (Exception) { }
+            }
             waitingForUser = false;
             waitPanel.Visible = false;
             live.Text = "Stopped waiting for the test. Close the Windows Sandbox window if it is still open.";
