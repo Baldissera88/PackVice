@@ -24,6 +24,10 @@ namespace PackVice
         readonly DataGridView shortcuts = new DataGridView();
         readonly TextBox install = Ui.Text("");
         readonly TextBox uninstall = Ui.Text("");
+        readonly Label uninstallHint = new Label();
+        Button findUninstall;
+        FlatButton buildButton;
+        SandboxWatch discoverWatch;
         readonly CheckBox ignoreExit = Ui.Check("Ignore exit codes of the commands (otherwise anything but 0 fails and rolls back)", false);
         readonly CheckBox uninstallOnUpgrade = Ui.Check("Also run the uninstall command when a newer version of this MSI replaces it", false);
         readonly TextBox output = Ui.Text("");
@@ -35,7 +39,8 @@ namespace PackVice
 
         public BuildMsiPage()
         {
-            AddHeadButton(Parts.Head("Build MSI", Glyph.Build, delegate { Build(); }));
+            buildButton = Parts.Head("Build MSI", Glyph.Build, delegate { Build(); });
+            AddHeadButton(buildButton);
             AddHeadButton(Parts.Side("Load project...", Glyph.Open, delegate { LoadProject(); }));
             AddHeadButton(Parts.Side("Save project...", Glyph.Save, delegate { SaveProject(); }));
 
@@ -72,7 +77,7 @@ namespace PackVice
 
             shortcuts.AllowUserToAddRows = false;
             shortcuts.RowHeadersVisible = false;
-            shortcuts.Height = Dpi.S(100);
+            shortcuts.Height = Dpi.S(130);
             shortcuts.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
             shortcuts.Columns.Add("File", "Target file");
             shortcuts.Columns[0].ReadOnly = true;
@@ -87,7 +92,14 @@ namespace PackVice
             c.Note("Runs as SYSTEM, after the files are copied, with the install folder as working folder. [INSTALLDIR] is the install folder. " +
                    "Use these to wrap a setup EXE or run a script. Leave both empty for a plain file copy.");
             c.Add("Install command", install);
-            c.Add("Uninstall command", uninstall);
+            findUninstall = Ui.Button("Find the uninstall command", delegate { FindUninstall(); });
+            c.Add("Uninstall command", uninstall, findUninstall);
+            uninstallHint.AutoSize = true;
+            uninstallHint.Tag = "muted";
+            uninstallHint.MaximumSize = new Size(Dpi.S(900), 0);
+            uninstallHint.Visible = false;
+            c.Full(uninstallHint);
+            uninstall.TextChanged += delegate { if (!settingUninstall) uninstallHint.Visible = false; };
             c.Add(null, ignoreExit);
             c.Add(null, uninstallOnUpgrade);
             stack.Add(new Card("Commands", c));
@@ -132,6 +144,16 @@ namespace PackVice
             RefreshFiles();
             shortcuts.Rows.Clear();
             shortcuts.Rows.Add("notes.exe", "Example Notes", true, false, "");
+            // --select wrap: a setup EXE wrapped, with the guess for its uninstall command.
+            if (r != null && r.Select == "wrap")
+            {
+                items.Clear();
+                items.Add(new PackageFile(@"C:\Packages\Example Notes\notes-setup.exe", "notes-setup.exe"));
+                RefreshFiles();
+                shortcuts.Rows.Clear();
+                install.Text = "\"[INSTALLDIR]notes-setup.exe\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-";
+                SetUninstall("\"C:\\Program Files\\Example Notes\\unins000.exe\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART", "Guessed from the installer type (Inno Setup) \u2014 test it. Use Find the uninstall command to read the real one in Windows Sandbox.");
+            }
         }
 
         static Label Label(string text)
@@ -224,8 +246,20 @@ namespace PackVice
             output.Text = Path.Combine(parent, Regex.Replace(name.Text, @"[\\/:*?""<>|]", "") + " " + version.Text + ".msi");
         }
 
+        bool settingUninstall;
+
+        void SetUninstall(string command, string hint)
+        {
+            settingUninstall = true;
+            uninstall.Text = command ?? "";
+            settingUninstall = false;
+            uninstallHint.Text = hint ?? "";
+            uninstallHint.Visible = !string.IsNullOrEmpty(hint);
+        }
+
         void Clear()
         {
+            uninstallHint.Visible = false;
             items.Clear();
             RefreshFiles();
             shortcuts.Rows.Clear();
@@ -258,6 +292,14 @@ namespace PackVice
         {
             if (h == null) return;
             AppPackage pkg = h.Package;
+            if (h.Action == HandoffActions.UninstallUpdate && pkg != null)
+            {
+                // The Sandbox found a better uninstall command. The form stays as it is, and the MSI must be built again.
+                SetUninstall(pkg.UninstallCommand, "Uninstall command updated \u2014 build the MSI again.");
+                Log("The uninstall command was updated from the Sandbox test. Build the MSI again so it carries the new command.");
+                buildButton.Focus();
+                return;
+            }
             if (h.Action != HandoffActions.Prefill || pkg == null || pkg.SetupPath == null)
             {
                 base.Receive(h);
@@ -294,6 +336,127 @@ namespace PackVice
             location.SelectedIndex = 1;
             SuggestOutput(Path.GetDirectoryName(exe));
             Log("Wrapping " + Path.GetFileName(exe) + ". Check the install command, and add the vendor's silent uninstall command so removing the MSI removes the app.");
+            GuessUninstall(exe, file);
+        }
+
+        // A first guess from the installer type, shown at once and marked as a guess. "Find the uninstall command" proves it.
+        void GuessUninstall(string exe, string file)
+        {
+            try
+            {
+                if (uninstall.Text.Trim().Length > 0) return;
+                PeInfo pe = Analyzer.ReadPe(exe);
+                if (!pe.IsPe) return;
+                InstallerGuess g = Analyzer.GuessInstaller(exe, pe);
+                string cmd = SandboxFix.GuessForInstaller(g.Type, file, name.Text);
+                if (cmd == null) return;
+                SetUninstall(cmd, "Guessed from the installer type (" + g.Type + ") \u2014 test it. Use Find the uninstall command to read the real one in Windows Sandbox.");
+            }
+            catch (Exception) { }
+        }
+
+        // --- find the uninstall command in Windows Sandbox ---
+
+        // The setup EXE of the form: the one the install command starts, or the first EXE.
+        PackageFile SetupExe()
+        {
+            foreach (PackageFile f in items)
+                if (f.RelativePath != null && MsiProject.ArgumentsAfter(install.Text, f.RelativePath) != null && f.RelativePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return f;
+            foreach (PackageFile f in items) if (f.RelativePath != null && f.RelativePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return f;
+            return null;
+        }
+
+        void FindUninstall()
+        {
+            if (discoverWatch != null && !discoverWatch.IsFinished) { Log("The search is already running."); return; }
+            PackageFile setup = SetupExe();
+            if (setup == null || !File.Exists(setup.Source)) { Error(new InvalidOperationException("Add the setup EXE first. The uninstall command is read from what it installs.")); return; }
+            string file = Path.GetFileName(setup.Source);
+            string args = MsiProject.ArgumentsAfter(install.Text, setup.RelativePath);
+            if (args == null) args = install.Text.Replace("[INSTALLDIR]", "").Trim();
+            AppPackage p = new AppPackage();
+            p.Name = name.Text;
+            p.SourceFolder = Path.GetDirectoryName(setup.Source);
+            p.SetupFile = file;
+            p.InstallCommand = "\"" + file + "\"" + (args.Length > 0 && !args.StartsWith(file, StringComparison.OrdinalIgnoreCase) ? " " + args : "");
+            if (install.Text.Trim().Length == 0) p.InstallCommand = "\"" + file + "\"";
+            SandboxOptions o = SandboxOptions.FromSettings();
+            o.Package = p;
+            o.Discover = true;
+            o.TestUninstall = false;
+            SandboxFacts facts = null;
+            SandboxRun prepared = null;
+            SandboxStatus now = SandboxStatus.Ready;
+            Run("Preparing the sandbox", delegate (IJob j)
+            {
+                facts = SandboxCheck.ReadFacts();
+                now = SandboxCheck.Evaluate(facts);
+                if (now != SandboxStatus.Ready) return;
+                prepared = SandboxRunner.Prepare(o, null, j.Log);
+            }, delegate ()
+            {
+                if (now != SandboxStatus.Ready || prepared == null)
+                {
+                    string copy;
+                    Ui.Notify(FindForm(), SandboxCheck.Explain(now, out copy), AppInfo.Name);
+                    return;
+                }
+                try { SandboxRunner.Start(prepared); }
+                catch (Exception ex) { Error(ex); return; }
+                if (discoverWatch != null) discoverWatch.Dispose();
+                findUninstall.Enabled = false;
+                Log("Windows Sandbox is starting. It installs " + file + " once and reads what it adds. This can take a minute.");
+                discoverWatch = new SandboxWatch(prepared.ResultsFolder, o.TimeoutMinutes);
+                discoverWatch.Progress += delegate (SandboxLive l) { OnUi(delegate { Log("Find the uninstall command: " + l.Text + "..."); }); };
+                discoverWatch.Finished += delegate (SandboxReport rep) { OnUi(delegate { Discovered(rep); }); };
+                discoverWatch.Start();
+            });
+        }
+
+        void OnUi(MethodInvoker m)
+        {
+            try
+            {
+                if (IsDisposed) return;
+                if (IsHandleCreated) BeginInvoke(m);
+            }
+            catch (Exception) { }
+        }
+
+        void Discovered(SandboxReport rep)
+        {
+            findUninstall.Enabled = true;
+            List<UninstallChoice> choices = SandboxFix.Choices(rep, false);
+            if (choices.Count == 0)
+            {
+                string why = rep.ArpNew.Count == 0 ? "The setup added no uninstall entry." : "The new uninstall entries have no uninstall string PackVice can make silent.";
+                Log("No uninstall command found. " + why + " Check the install command, or write the uninstall command yourself.");
+                Ui.Notify(FindForm(), "No uninstall command found. " + why, AppInfo.Name);
+                return;
+            }
+            if (choices.Count == 1) { UseChoice(choices[0]); return; }
+            ContextMenuStrip m = new ContextMenuStrip();
+            if (Theme != null)
+            {
+                MenuRenderer mr = new MenuRenderer();
+                mr.Theme = Theme;
+                m.Renderer = mr;
+                m.BackColor = Theme.Bg;
+                m.ForeColor = Theme.Text;
+            }
+            foreach (UninstallChoice c in choices)
+            {
+                UninstallChoice pick = c;
+                m.Items.Add(c.Label, null, delegate { UseChoice(pick); });
+            }
+            Log("The setup added " + choices.Count + " uninstall entries. Choose the one for the app.");
+            m.Show(findUninstall, new Point(0, findUninstall.Height));
+        }
+
+        void UseChoice(UninstallChoice c)
+        {
+            SetUninstall(c.Command, "From " + c.Label + " in Windows Sandbox. " + (c.Note ?? "") + " Test the MSI before you publish it.");
+            Log("The uninstall command is now: " + c.Command);
         }
 
         // From the script page: install a script and run it.

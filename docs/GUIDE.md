@@ -81,14 +81,16 @@ The **Commands** card is described in the next section.
 Intune can install an EXE directly, but an MSI is easier to detect, repair and remove. To wrap a setup EXE:
 
 1. In **Build MSI**, add the setup EXE and the files it needs.
-2. In the **Commands** card, enter the install command, for example `ExampleSetup.exe /S`, and the uninstall command from the vendor.
+2. In the **Commands** card, enter the install command, for example `ExampleSetup.exe /S`, and the uninstall command from the vendor. If you do not have it, select **Find the uninstall command** (see below).
 3. Build the MSI.
 
 The commands run as SYSTEM, after the files are copied, with the install folder as the working folder. `[INSTALLDIR]` stands for the install folder.
 
 Things to know:
 
-- **Add the vendor's silent uninstall command.** Without it, removing the MSI removes the copied files and leaves the app installed. **Installed apps** and **Analyze** help you find the command.
+- **Add the vendor's silent uninstall command.** Without it, removing the MSI removes the copied files and leaves the app installed. **Installed apps** and **Analyze** help you find the command, and so does **Find the uninstall command**.
+- **Find the uninstall command.** The button next to the uninstall command installs the setup EXE once in [Windows Sandbox](#test-in-windows-sandbox), with the install command of the form, as SYSTEM. It reads the uninstall entries that the setup added and fills in the silent uninstall of the main one: the quiet uninstall string of the entry, the product code of an MSI, or the uninstall string made silent (`/S` for NSIS, `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART` for Inno Setup, and so on). When the setup adds several entries, a list lets you choose. There is no uninstall step, so the search is short. When the installer type is known, a first guess is filled in right away and marked **Guessed from the installer type, test it**. A guess is only a guess: the folder it uses is the usual one for the product name.
+- **After a Sandbox test.** When [Test in Sandbox](#test-in-windows-sandbox) reports an entry left behind, **Use it in the package** brings the page the new uninstall command with the note **Uninstall command updated — build the MSI again**. Build the MSI again, because the command is stored in the MSI.
 - **Exit codes.** Any exit code other than 0 fails the install and rolls it back. **Ignore exit codes of the commands** turns that off, for a setup that returns 3010 or similar.
 - **Run the uninstall command on upgrade.** **Also run the uninstall command when a newer version of this MSI replaces it** is for setups that do not upgrade in place.
 - **An MSI cannot run another MSI** while it installs. For an MSI from a vendor, make a [transform](#change-an-msi-with-a-transform) instead.
@@ -242,11 +244,26 @@ After the file is made, hand it on: **Test in Sandbox**, **Publish to Intune** o
 3. Check the options: **Memory**, **Turn on networking**, **Run as SYSTEM, like Intune**, **Run the commands as 32-bit, like the Intune Management Extension**, **Test the uninstall**, **Close the sandbox when the test is done** and the **time limit per step**. The defaults are in Settings.
 4. Select **Start the sandbox test**.
 
-PackVice starts Windows Sandbox. It installs, runs the detection rules, uninstalls, and runs the rules again. You can watch the steps on the page, and leave the page while it runs.
+PackVice starts Windows Sandbox. It installs, runs the detection rules, uninstalls, runs the rules again and looks for what the uninstall left behind. You can watch the steps on the page, and leave the page while it runs.
 
-**The report** gives a verdict (passed when the install and uninstall succeed, the app is detected after the install and not detected after the uninstall) and a sentence for each point that failed. For each step it shows the exit code and what it means, including the common Windows Installer codes such as 1603, 1618, 1619 and 1638. It also shows:
+**The report** is the same list as the progress: one table with a row for each step that shows its state while the test runs, and then the exit code, what it means (including the common Windows Installer codes such as 1603, 1618, 1619 and 1638) and the seconds. Above it is the verdict and a sentence for each point that failed:
 
-- **New uninstall entries** that appeared during the install. **Use as detection rule** and **Use uninstall command** change the package, and **Hand the package back** returns it to the page you came from.
+- **Passed**: the install and the uninstall succeeded, the app is detected after the install and not detected after the uninstall, and the uninstall left nothing of the install behind.
+- **Passed with warnings**: everything above passed, but some uninstall entries that the install added are still there after the uninstall. They are listed as **Left behind after the uninstall**. A wrapper that runs another setup does this: an MSI that wraps `setup.exe /S` and removes only its own entry leaves the entry of the app.
+- **Failed**: a step failed or timed out, or the rules do not match.
+
+PackVice reads the uninstall entries three times: before the install, after the install and after the uninstall.
+
+**Fix the uninstall.** When entries are left behind, or the package has no uninstall command, the report shows **Fix the uninstall** with a silent uninstall command made from the entry (when there are several, choose one in the list). The command is in a text box, so you can change it. Then:
+
+- **Test again with this uninstall command** runs the whole test again with the same package and options. After an uninstall that left something behind, the new command runs after the command of the package.
+- **Use it in the package** puts the command in the package and hands the package back to the page it came from. In **Build MSI** the command goes in the Uninstall command box with the note **Uninstall command updated — build the MSI again**: build the MSI again so it carries the command.
+
+**Test again** (under the table) repeats the test without retyping anything. The package, the commands and the options stay in the page. You can edit the Uninstall command at the top before you do.
+
+The report also shows:
+
+- **New uninstall entries** that appeared during the install, with what happened to each after the uninstall (**Removed** or **Left behind**). Select an entry to turn on **Use as detection rule** and **Use uninstall command**, which change the package. **Hand the package back** returns it to the page you came from.
 - **Logs** that the install wrote, with **Open**, and **Open in LogVice** when [LogVice](https://github.com/Baldissera88/LogVice) is installed. Set its path in Settings > Test in Sandbox if PackVice does not find it.
 - **Open the results folder**.
 

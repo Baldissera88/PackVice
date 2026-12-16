@@ -14,6 +14,9 @@ namespace PackVice
         public static string PrepareCommand(string command, string logName)
         {
             if (string.IsNullOrEmpty(command)) return command;
+            // Two commands in a row: the log switch belongs to the first one, if that is msiexec.
+            int amp = command.IndexOf(" & ", StringComparison.Ordinal);
+            if (amp > 0) return PrepareCommand(command.Substring(0, amp), logName) + command.Substring(amp);
             if (!MsiexecWord.IsMatch(command) || LogSwitch.IsMatch(command)) return command;
             return command.TrimEnd() + " /l*v " + SandboxPaths.LocalLogs + @"\" + logName;
         }
@@ -29,7 +32,8 @@ namespace PackVice
             w.Bool("asSystem", o.AsSystem);
             w.Bool("bit32", o.Run32Bit);
             w.Num("timeoutMinutes", (long)(o.TimeoutMinutes < 1 ? 1 : o.TimeoutMinutes));
-            w.Bool("testUninstall", o.TestUninstall && !string.IsNullOrEmpty(p.UninstallCommand));
+            w.Bool("testUninstall", !o.Discover && o.TestUninstall && !string.IsNullOrEmpty(p.UninstallCommand));
+            w.Bool("discover", o.Discover);
             w.Bool("closeWhenDone", o.CloseWhenDone);
             w.End();
             return w.ToString();
@@ -50,9 +54,12 @@ namespace PackVice
         // Tools\run.ps1: the logon command.
         public static string Run(SandboxOptions o)
         {
-            bool uninstall = o.TestUninstall && o.Package != null && !string.IsNullOrEmpty(o.Package.UninstallCommand);
+            bool uninstall = !o.Discover && o.TestUninstall && o.Package != null && !string.IsNullOrEmpty(o.Package.UninstallCommand);
             StringBuilder sb = new StringBuilder();
             sb.Append(RunHead);
+            sb.Append(RunInstall);
+            if (!o.Discover) sb.Append(RunDetect);
+            sb.Append(RunArp);
             if (uninstall) sb.Append(RunUninstall);
             sb.Append(RunTail);
             return Lines(sb.ToString());
@@ -75,6 +82,7 @@ $started = Get-Date
 $config = Get-Content -LiteralPath (Join-Path $tools 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $steps = New-Object System.Collections.ArrayList
 $arpNew = @()
+$arpLeft = @()
 $errorText = $null
 $null = New-Item -ItemType Directory -Force -Path (Join-Path $results 'logs')
 $null = New-Item -ItemType Directory -Force -Path (Join-Path $localResults 'logs')
@@ -202,11 +210,17 @@ try {
     Write-Status 'arp-before' 'running'
     $before = @(Get-Arp)
     Save-Json (Join-Path $results 'arp-before.json') $before
-    $r = Invoke-Step 'install'
+";
+
+        const string RunInstall = @"    $r = Invoke-Step 'install'
     $null = $steps.Add($r)
-    $r = Invoke-Step 'detect-install'
+";
+
+        const string RunDetect = @"    $r = Invoke-Step 'detect-install'
     $null = $steps.Add($r)
-    Write-Status 'arp-after' 'running'
+";
+
+        const string RunArp = @"    Write-Status 'arp-after' 'running'
     $after = @(Get-Arp)
     Save-Json (Join-Path $results 'arp-after.json') $after
     $known = @{}
@@ -218,6 +232,12 @@ try {
     $null = $steps.Add($r)
     $r = Invoke-Step 'detect-uninstall'
     $null = $steps.Add($r)
+    Write-Status 'arp-after-uninstall' 'running'
+    $afterUninstall = @(Get-Arp)
+    Save-Json (Join-Path $results 'arp-after-uninstall.json') $afterUninstall
+    $stay = @{}
+    foreach ($a in $afterUninstall) { $stay[$a.keyPath + '|' + $a.view32] = $true }
+    $arpLeft = @($arpNew | Where-Object { $stay.ContainsKey($_.keyPath + '|' + $_.view32) })
 ";
 
         const string RunTail = @"    Write-Status 'logs' 'running'
@@ -236,7 +256,7 @@ try {
 } finally {
     Copy-LocalLogs
     $logs = @(Get-ChildItem -LiteralPath (Join-Path $results 'logs') -File -ErrorAction SilentlyContinue | ForEach-Object { 'logs\' + $_.Name })
-    Save-Json (Join-Path $results 'steps.json') ([ordered]@{ version = 1; steps = @($steps); arpNew = @($arpNew); logs = $logs; error = $errorText })
+    Save-Json (Join-Path $results 'steps.json') ([ordered]@{ version = 2; steps = @($steps); arpNew = @($arpNew); arpLeft = @($arpLeft); logs = $logs; error = $errorText })
     Set-Content -LiteralPath (Join-Path $results 'done.flag') -Value 'done'
     Write-Status 'done' 'done'
     if ($config.closeWhenDone) {

@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 3.0.1" src="https://img.shields.io/badge/version-3.0.1-005fb8">
+  <img alt="Version 3.0.2" src="https://img.shields.io/badge/version-3.0.2-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -22,7 +22,7 @@ PackVice is for endpoint admins who package apps for Intune and Configuration Ma
 PackVice 3.0.0 adds the steps after the package: test it, publish it and keep it. The pages of 0.0.2 are still there, in a new layout. See the [changelog](CHANGELOG.md) for every detail.
 
 - **[Publish to Intune](docs/GUIDE.md#publish-to-intune).** Upload a `.intunewin` as a new Win32 app, as an update of an app that is in Intune, or as a new app that supersedes another. Set the commands, return codes, requirements, detection rules and assignments first.
-- **[Test in Sandbox](docs/GUIDE.md#test-in-windows-sandbox).** Install and uninstall the app in Windows Sandbox, as SYSTEM and 32-bit like Intune does, and see the exit codes, the detection result, the new uninstall entries and the logs.
+- **[Test in Sandbox](docs/GUIDE.md#test-in-windows-sandbox).** Install and uninstall the app in Windows Sandbox, as SYSTEM and 32-bit like Intune does, and see the exit codes, the detection result, the new uninstall entries, what the uninstall left behind and the logs.
 - **[Library](docs/GUIDE.md#library-and-new-version).** Save an app once, with its commands and detection rules. For the next version, **New version** plans the changes and builds or publishes the update.
 - **[Winget](docs/GUIDE.md#find-an-app-in-winget).** Find an app in the winget catalog, download its installer checked against the hash in the manifest, and hand it on to the other pages.
 - **[Compare and check](docs/GUIDE.md#check-and-compare-msi-files).** Compare two MSI files table by table, or run 22 deployment checks on one.
@@ -116,7 +116,7 @@ Select a page in the sidebar, press Alt+1 to Alt+9 for the first nine, or press 
 | Page | What it does |
 |---|---|
 | **Intune package** | Creates `.intunewin` files in the format of the Microsoft Win32 Content Prep Tool, and extracts existing ones. Shows install, uninstall and detection details for the Intune app |
-| **Test in Sandbox** | Installs the app in Windows Sandbox, checks that the detection rules find it, uninstalls it and checks that they no longer do. Reports exit codes, new uninstall entries and logs. Hands a detection rule or an uninstall command back to the package |
+| **Test in Sandbox** | Installs the app in Windows Sandbox, checks that the detection rules find it, uninstalls it and checks that they no longer do. Reports exit codes, new uninstall entries, what the uninstall left behind and logs, and suggests a silent uninstall command to fix it. Hands a detection rule or an uninstall command back to the package |
 | **Publish to Intune** | Uploads the package to Intune as a new app, an update of an app, or a new app that supersedes another. Optional assignments |
 
 ![Test in Sandbox with the result of a run](docs/images/sandbox.png)
@@ -168,8 +168,8 @@ The account also needs an Intune role that can create and assign apps, such as I
 | Setting | Value |
 |---|---|
 | Install command | `msiexec /i PackVice.msi /qn` |
-| Uninstall command | `msiexec /x {2C82D528-74D3-4860-B806-B93E777E9A3A} /qn` |
-| Detection | MSI product code `{2C82D528-74D3-4860-B806-B93E777E9A3A}` (version 3.0.1) |
+| Uninstall command | `msiexec /x {ED793713-952F-4FCF-AC33-2632D16FB7EF} /qn` |
+| Detection | MSI product code `{ED793713-952F-4FCF-AC33-2632D16FB7EF}` (version 3.0.2) |
 | Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (the same for every version) |
 
 Each new version has a new product code, listed in the [changelog](CHANGELOG.md) and in the release notes. To deploy a new version with Intune or Configuration Manager, add it as a new app that supersedes the earlier one and detects the new product code.
