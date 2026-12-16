@@ -47,6 +47,9 @@ namespace PackVice
             if (sp < 0) return t + "\u2026";
             string first = t.Substring(0, sp);
             string rest = t.Substring(sp + 1).Trim();
+            // Only a verb like "Building" or "Reading" makes a button label. "Windows Sandbox is open: waiting" does not.
+            if (!first.EndsWith("ing", StringComparison.OrdinalIgnoreCase))
+                return t.IndexOf("wait", StringComparison.OrdinalIgnoreCase) >= 0 ? "Waiting\u2026" : "Working\u2026";
             if (rest.Length > 0 && rest.Length <= 12 && rest.IndexOf(' ') < 0 && rest.IndexOf('.') < 0 && rest.IndexOf('\\') < 0 && rest.IndexOf('/') < 0)
                 return first + " " + rest + "\u2026";
             return first + "\u2026";

@@ -4,6 +4,9 @@ namespace PackVice.Tests
     {
         public static void Run()
         {
+            T.Equal("Waiting\u2026", BusyHints.ButtonLabel("Windows Sandbox is open: waiting for you"), "label: a sentence that is not a verb says Waiting");
+            T.Equal("Working\u2026", BusyHints.ButtonLabel("Example Notes 4.2.1.msi"), "label: a name says Working");
+
             T.Equal("5 s", BusyHints.Elapsed(5), "elapsed: seconds");
             T.Equal("1 min 12 s", BusyHints.Elapsed(72), "elapsed: minute and seconds");
             T.Equal("2 min", BusyHints.Elapsed(120), "elapsed: whole minutes");
