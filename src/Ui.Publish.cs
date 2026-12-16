@@ -428,7 +428,7 @@ namespace PackVice
                 }
                 stepList.Set(PublishStep.WaitCommit, PublishStepState.Running);
                 string wait = BusyHints.IntuneWait("commit", 65);
-                stepList.Progress(93, wait);
+                stepList.Progress(93, "");
                 bar.Value = 93;
                 lblRunStatus.Tag = null;
                 lblRunStatus.Text = wait;
@@ -1264,7 +1264,8 @@ namespace PackVice
             string wait = waitStep == PublishStep.WaitUploadUri ? BusyHints.IntuneWait("upload", secs)
                 : waitStep == PublishStep.WaitCommit ? BusyHints.IntuneWait("commit", secs) : null;
             string shown = wait ?? pubProgress;
-            stepList.Progress(pubPercent, shown);
+            // The wait is said once, under the bar. The step row keeps only the progress of the step itself.
+            stepList.Progress(pubPercent, wait != null ? "" : shown);
             if (wait != null)
             {
                 lblRunStatus.Text = wait;

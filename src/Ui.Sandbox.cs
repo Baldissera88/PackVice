@@ -28,7 +28,7 @@ namespace PackVice
         readonly CheckBox asSystem = Ui.Check("Run as SYSTEM, like Intune", true);
         readonly CheckBox bit32 = Ui.Check("Run the commands as 32-bit, like the Intune Management Extension", true);
         readonly NumericUpDown timeout;
-        readonly CheckBox testUninstall = Ui.Check("Test the uninstall", true);
+        readonly ComboBox uninstallMode = Ui.Combo(UninstallModes.Label(UninstallMode.Right), UninstallModes.Label(UninstallMode.Wait), UninstallModes.Label(UninstallMode.None));
         readonly CheckBox closeWhenDone = Ui.Check("Close the sandbox when the test is done", false);
         readonly FlatButton start;
         readonly ListView steps = new ListView();
@@ -46,6 +46,21 @@ namespace PackVice
         readonly Label fixNote = LocalUi.Muted("");
         Button fixTest;
         Button fixUse;
+        // Wait mode: the panel that shows after the install, with the uninstall command and the two buttons.
+        readonly TableLayoutPanel waitPanel = new TableLayoutPanel();
+        readonly Label waitTitle = new Label();
+        readonly Label waitText = new Label();
+        readonly ComboBox waitPick = new ComboBox();
+        readonly TextBox waitCommand = Ui.Text("");
+        readonly Label waitNote = LocalUi.Muted("");
+        readonly Label waitResult = new Label();
+        Button waitUninstall;
+        Button waitFinish;
+        List<UninstallChoice> waitChoices = new List<UninstallChoice>();
+        UninstallMode runMode = UninstallMode.Right;
+        long requestId;
+        bool waitingForUser, requestSent, waitCommandSet, pickQuiet;
+        int waitAttempt;
         List<UninstallChoice> fixChoices = new List<UninstallChoice>();
         readonly ListView arp = new ListView();
         readonly ListView logs = new ListView();
@@ -80,6 +95,7 @@ namespace PackVice
             asSystem.Checked = d.AsSystem;
             bit32.Checked = d.Run32Bit;
             closeWhenDone.Checked = d.CloseWhenDone;
+            uninstallMode.SelectedIndex = (int)d.Uninstall;
             if (Policy.IsOn(PolicyNames.DisableSandboxNetworking))
             {
                 networking.Checked = false;
@@ -123,7 +139,7 @@ namespace PackVice
             checks.AutoSize = true;
             checks.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             checks.Margin = new Padding(0);
-            CheckBox[] boxes = { networking, asSystem, bit32, testUninstall, closeWhenDone };
+            CheckBox[] boxes = { networking, asSystem, bit32, closeWhenDone };
             for (int i = 0; i < boxes.Length; i++)
             {
                 boxes[i].AutoSize = true;
@@ -131,6 +147,8 @@ namespace PackVice
                 checks.Controls.Add(boxes[i], i % 2, i / 2);
             }
             g.Add("Run", checks);
+            uninstallMode.Width = Dpi.S(300);
+            g.Add("Uninstall", Ui.Row(uninstallMode));
             g.Note("The package folder is shared with the sandbox read-only. PackVice never changes it. The defaults are in Settings.");
 
             g = stack.Section("Test");
@@ -147,16 +165,18 @@ namespace PackVice
             problemsText.Visible = false;
             g.Full(problemsText);
             Setup(steps, 5, 4);
-            steps.Columns.Add("Step", Dpi.S(230));
+            steps.Columns.Add("Step", Dpi.S(270));
             steps.Columns.Add("State", Dpi.S(100));
             steps.Columns.Add("Exit code", Dpi.S(80));
-            steps.Columns.Add("Meaning", Dpi.S(380));
+            steps.Columns.Add("Meaning", Dpi.S(340));
             steps.Columns.Add("Seconds", Dpi.S(70));
             foreach (string n in StepNames) steps.Items.Add(new ListViewItem(new string[] { n, "Waiting", "", "", "" }));
             g.Full(steps);
             testAgain = Ui.Button("Test again", delegate { Start(); });
             g.Full(Ui.Row(testAgain));
 
+            BuildWaitPanel();
+            g.Full(waitPanel);
             BuildFixPanel();
             g.Full(fixPanel);
 
@@ -189,6 +209,7 @@ namespace PackVice
             arp.SelectedIndexChanged += delegate { UpdateButtons(); };
             logs.SelectedIndexChanged += delegate { UpdateButtons(); };
             fixPanel.Visible = false;
+            waitPanel.Visible = false;
             testAgain.Visible = false;
             UpdateButtons();
             ShowRules();
@@ -218,6 +239,61 @@ namespace PackVice
         {
             int n = Math.Max(least, Math.Min(8, l.Items.Count));
             l.Height = ListKit.HeaderHeight + n * ListKit.RowHeight + Dpi.S(4);
+        }
+
+        // The panel of Wait mode. It stays usable while the sandbox is open (it is the part of the page that BeginWork keeps).
+        void BuildWaitPanel()
+        {
+            waitPanel.ColumnCount = 1;
+            waitPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            waitPanel.AutoSize = true;
+            waitPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            waitPanel.Dock = DockStyle.Top;
+            waitPanel.Margin = new Padding(0, Dpi.S(10), 0, 0);
+            // A frame and a bar in the accent colour, so that the panel is not mistaken for the rest of the card.
+            waitPanel.Padding = new Padding(Dpi.S(16), Dpi.S(10), Dpi.S(12), Dpi.S(10));
+            waitPanel.Paint += delegate (object o, PaintEventArgs e)
+            {
+                Theme t = Theme;
+                if (t == null) return;
+                using (SolidBrush b = new SolidBrush(t.Accent)) e.Graphics.FillRectangle(b, 0, 0, Dpi.S(5), waitPanel.Height);
+                using (Pen pen = new Pen(t.Accent)) e.Graphics.DrawRectangle(pen, 0, 0, waitPanel.Width - 1, waitPanel.Height - 1);
+            };
+            waitPanel.Resize += delegate { waitPanel.Invalidate(); };
+            waitTitle.Text = "The app is installed in the sandbox. Look around, then uninstall.";
+            waitTitle.Font = Fonts.UiSemibold;
+            waitTitle.AutoSize = true;
+            waitTitle.Margin = new Padding(0, 0, 0, 2);
+            waitTitle.Tag = "accent";
+            waitPanel.Controls.Add(waitTitle);
+            waitText.AutoSize = true;
+            waitText.MaximumSize = new Size(Dpi.S(1100), 0);
+            waitText.Margin = new Padding(0, 0, 0, 4);
+            waitPanel.Controls.Add(waitText);
+            Label cmdLabel = LocalUi.Muted("Uninstall command");
+            cmdLabel.Margin = new Padding(0, 2, 0, 0);
+            waitPanel.Controls.Add(cmdLabel);
+            waitPick.DropDownStyle = ComboBoxStyle.DropDownList;
+            waitPick.Dock = DockStyle.Fill;
+            waitPick.Margin = new Padding(0, 2, 0, 2);
+            waitPick.SelectedIndexChanged += delegate { PickWaitChoice(); };
+            waitPanel.Controls.Add(waitPick);
+            waitCommand.Dock = DockStyle.Fill;
+            waitCommand.Margin = new Padding(0, 2, 0, 2);
+            waitCommand.TextChanged += delegate { if (!pickQuiet) waitCommandSet = true; UpdateButtons(); };
+            waitPanel.Controls.Add(waitCommand);
+            waitNote.AutoSize = true;
+            waitNote.MaximumSize = new Size(Dpi.S(1100), 0);
+            waitPanel.Controls.Add(waitNote);
+            waitResult.AutoSize = true;
+            waitResult.MaximumSize = new Size(Dpi.S(1100), 0);
+            waitResult.Font = Fonts.UiSemibold;
+            waitResult.Margin = new Padding(0, 4, 0, 4);
+            waitResult.Visible = false;
+            waitPanel.Controls.Add(waitResult);
+            waitUninstall = Ui.Primary("Uninstall now", delegate { SendUninstall(); });
+            waitFinish = Ui.Button("Finish without uninstall", delegate { SendFinish(); });
+            waitPanel.Controls.Add(Ui.Row(waitUninstall, waitFinish));
         }
 
         void BuildFixPanel()
@@ -331,7 +407,7 @@ namespace PackVice
             o.AsSystem = asSystem.Checked;
             o.Run32Bit = bit32.Checked;
             o.TimeoutMinutes = (int)timeout.Value;
-            o.TestUninstall = testUninstall.Checked;
+            o.Uninstall = (UninstallMode)Math.Max(0, uninstallMode.SelectedIndex);
             o.CloseWhenDone = closeWhenDone.Checked;
             return o;
         }
@@ -414,7 +490,13 @@ namespace PackVice
             report = null;
             Usage.Count(UsageCounters.SandboxRun);
             ClearReport();
-            ResetSteps(o.TestUninstall && !string.IsNullOrEmpty(pkg.UninstallCommand));
+            runMode = o.EffectiveUninstall;
+            requestId = 0;
+            waitAttempt = 0;
+            waitingForUser = requestSent = waitCommandSet = false;
+            waitPanel.Visible = false;
+            waitResult.Visible = false;
+            ResetSteps(runMode == UninstallMode.Wait || (runMode == UninstallMode.Right && !string.IsNullOrEmpty(pkg.UninstallCommand)));
             live.Text = "Windows Sandbox is starting. This can take a minute.";
             liveText = "Windows Sandbox is starting";
             runSince = stepSince = DateTime.Now;
@@ -422,13 +504,14 @@ namespace PackVice
             stepClock.Interval = 1000;
             stepClock.Start();
             watch = new SandboxWatch(r.ResultsFolder, o.TimeoutMinutes);
+            watch.WaitMode = runMode == UninstallMode.Wait;
             SandboxWatch mine = watch;
             sandboxWork = BeginWork("Testing in Windows Sandbox: starting", delegate
             {
                 // Stops waiting: the Windows Sandbox window stays and is closed by hand.
                 mine.Dispose();
                 OnUi(delegate { Stopped(); });
-            }, start, null);
+            }, start, waitPanel);
             watch.Progress += delegate (SandboxLive l) { OnUi(delegate { ShowLive(l); }); };
             watch.Finished += delegate (SandboxReport rep) { OnUi(delegate { Finish(rep); }); };
             watch.Start();
@@ -455,6 +538,13 @@ namespace PackVice
 
         void TickStep()
         {
+            if (waitingForUser)
+            {
+                // The sandbox is open and waits for the person: no clock and no hints, it has not stopped.
+                live.Text = liveText;
+                if (sandboxWork != null) SetWork(sandboxWork, "Windows Sandbox is open: " + (requestSent ? "waiting for the sandbox" : "waiting for you"), -1);
+                return;
+            }
             int total = (int)(DateTime.Now - runSince).TotalSeconds;
             int secs = (int)(DateTime.Now - stepSince).TotalSeconds;
             if (stepCur >= 0 && stepCur < steps.Items.Count && steps.Items[stepCur].SubItems[1].Text.StartsWith("Running", StringComparison.Ordinal))
@@ -480,6 +570,8 @@ namespace PackVice
         {
             if (sandboxWork == null) return;
             StopClock();
+            waitingForUser = false;
+            waitPanel.Visible = false;
             live.Text = "Stopped waiting for the test. Close the Windows Sandbox window if it is still open.";
             UpdateButtons();
             ShowResult(ResultKind.Info, "Cancelled: the Windows Sandbox test.", "PackVice stopped waiting. Close the Windows Sandbox window yourself if it is still open.");
@@ -513,6 +605,26 @@ namespace PackVice
 
         void ShowLive(SandboxLive l)
         {
+            if (runMode == UninstallMode.Wait && l.IsWaiting) { EnterWaiting(l); return; }
+            if (waitingForUser)
+            {
+                // The sandbox left the waiting state: an attempt runs, or the test is ending.
+                waitingForUser = false;
+                requestSent = false;
+                waitUninstall.Enabled = waitFinish.Enabled = false;
+                if (l.Attempt > 0 && l.Step == "uninstall")
+                {
+                    waitResult.Text = "Uninstalling in the sandbox" + (l.Attempt > 1 ? " (attempt " + l.Attempt.ToString(CultureInfo.InvariantCulture) + ")" : "") + "...";
+                    waitResult.Visible = true;
+                    ClearAttemptRows(l.Attempt);
+                }
+                else if (l.Step == "logs" || l.Step == "done")
+                {
+                    waitResult.Text = "Finishing. Collecting the logs...";
+                    waitResult.Visible = true;
+                }
+                stepSince = DateTime.Now;
+            }
             liveText = l.Text + (l.Step == "done" ? "." : "...");
             live.Text = liveText;
             int cur = StepIndex(l.Step);
@@ -521,6 +633,7 @@ namespace PackVice
             for (int i = 0; i < steps.Items.Count; i++)
             {
                 if (i >= 2 && !uninstallRows) continue;
+                if (i >= 2 && runMode == UninstallMode.Wait && (l.Step == "logs" || l.Step == "done")) continue;
                 string state = i < cur ? "Done" : (i == cur && l.Step != "arp-after" ? "Running" : "Waiting");
                 steps.Items[i].SubItems[1].Text = state == "Running" ? "Running " + BusyHints.Elapsed((int)(DateTime.Now - stepSince).TotalSeconds) : state;
             }
@@ -538,7 +651,7 @@ namespace PackVice
             string text = "Sandbox test: " + v.Headline.ToLowerInvariant() + ".";
             Log(text);
             if (Host != null) Host.Note(text);
-            string first = v.Problems.Count > 0 ? v.Problems[0] : v.Warnings.Count > 0 ? v.Warnings[0] : "";
+            string first = v.Problems.Count > 0 ? v.Problems[0] : v.Warnings.Count > 0 ? v.Warnings[0] : rep.Closed ? "The Windows Sandbox window was closed before you finished." : "";
             ShowResult(v.Outcome == SandboxOutcome.Passed ? ResultKind.Done : v.Outcome == SandboxOutcome.PassedWithWarnings ? ResultKind.Info : ResultKind.Failed, "Sandbox test: " + v.Headline.ToLowerInvariant() + ".", first);
         }
 
@@ -568,6 +681,29 @@ namespace PackVice
             problemsText.Text = sb.ToString().TrimEnd();
             problemsText.Visible = sb.Length > 0;
             // One list: while the test runs it shows the progress, and when it ends the same rows hold the result.
+            bool uninstallRan = rep.Step("uninstall") != null;
+            FillSteps(rep, false);
+            FillArp(rep, uninstallRan);
+            logs.Items.Clear();
+            foreach (string l in rep.Logs)
+            {
+                ListViewItem it = new ListViewItem(l);
+                it.Tag = l;
+                logs.Items.Add(it);
+            }
+            FitRows(arp, 2);
+            FitRows(logs, 1);
+            live.Text = rep.Done ? "The test is done." : rep.Closed ? "The Windows Sandbox window was closed before the test was finished." : "The test did not finish.";
+            testAgain.Visible = true;
+            waitPanel.Visible = false;
+            waitingForUser = false;
+            ShowFix(rep, uninstallRan || (pkg != null && !string.IsNullOrEmpty(pkg.UninstallCommand)));
+            UpdateButtons();
+        }
+
+        // The four rows of the step list from a report. waiting: the sandbox waits for the person, so the uninstall rows say so.
+        void FillSteps(SandboxReport rep, bool waiting)
+        {
             List<ReturnCode> codes = pkg != null ? pkg.ReturnCodes : null;
             string[] names = { "install", "detect-install", "uninstall", "detect-uninstall" };
             bool uninstallRan = rep.Step("uninstall") != null;
@@ -575,9 +711,10 @@ namespace PackVice
             {
                 SandboxStep s = rep.Step(names[i]);
                 ListViewItem row = steps.Items[i];
+                row.SubItems[0].Text = StepNames[i];
                 if (s == null)
                 {
-                    row.SubItems[1].Text = i >= 2 && !uninstallRan ? "Skipped" : "Not run";
+                    row.SubItems[1].Text = i >= 2 && !uninstallRan ? (waiting ? (i == 2 ? "Your turn" : "Waiting") : "Skipped") : "Not run";
                     for (int c = 2; c < steps.Columns.Count; c++) row.SubItems[c].Text = "";
                     continue;
                 }
@@ -591,11 +728,17 @@ namespace PackVice
                 }
                 else meaning = "No exit code";
                 if (s.IsDetect && s.ExitCode.HasValue) code = s.ExitCode.Value.ToString(CultureInfo.InvariantCulture);
+                if (s.Attempt > 1) row.SubItems[0].Text = StepNames[i] + " (attempt " + s.Attempt.ToString(CultureInfo.InvariantCulture) + ")";
                 row.SubItems[1].Text = "Done";
                 row.SubItems[2].Text = code;
                 row.SubItems[3].Text = meaning;
                 row.SubItems[4].Text = s.Seconds > 0 ? s.Seconds.ToString("0", CultureInfo.InvariantCulture) : "";
             }
+        }
+
+        void FillArp(SandboxReport rep, bool uninstallRan)
+        {
+            Theme t = Theme;
             arp.Items.Clear();
             foreach (SandboxArpEntry e in rep.ArpNew)
             {
@@ -606,18 +749,158 @@ namespace PackVice
                 it.Tag = e;
                 arp.Items.Add(it);
             }
-            logs.Items.Clear();
-            foreach (string l in rep.Logs)
-            {
-                ListViewItem it = new ListViewItem(l);
-                it.Tag = l;
-                logs.Items.Add(it);
-            }
             FitRows(arp, 2);
-            FitRows(logs, 1);
-            live.Text = rep.Done ? "The test is done." : "The test did not finish.";
-            testAgain.Visible = true;
-            ShowFix(rep, uninstallRan);
+        }
+
+        // --- Wait mode: the app is installed and the sandbox waits ---
+
+        void ClearAttemptRows(int attempt)
+        {
+            for (int i = 2; i < steps.Items.Count && i < 4; i++)
+            {
+                steps.Items[i].SubItems[0].Text = attempt > 1 ? StepNames[i] + " (attempt " + attempt.ToString(CultureInfo.InvariantCulture) + ")" : StepNames[i];
+                for (int c = 2; c < steps.Columns.Count; c++) steps.Items[i].SubItems[c].Text = "";
+            }
+        }
+
+        // The status says "waiting-uninstall": the install and the detection are done, or an attempt has ended.
+        void EnterWaiting(SandboxLive l)
+        {
+            SandboxReport rep = run != null ? SandboxResults.Read(run.ResultsFolder) : new SandboxReport();
+            waitAttempt = l.Attempt;
+            waitingForUser = true;
+            requestSent = false;
+            stepCur = -2;
+            liveText = l.Attempt > 0 ? "Attempt " + l.Attempt.ToString(CultureInfo.InvariantCulture) + " is done. The sandbox waits for you" : "The app is installed. The sandbox waits for you";
+            live.Text = liveText;
+            bool ran = rep.Step("uninstall") != null;
+            FillSteps(rep, true);
+            FillArp(rep, ran);
+            UpdateButtons();
+            ShowWaitPanel(rep, ran);
+            TickStep();
+        }
+
+        void ShowWaitPanel(SandboxReport rep, bool ran)
+        {
+            List<ReturnCode> codes = pkg != null ? pkg.ReturnCodes : null;
+            string packageCommand = pkg != null ? (pkg.UninstallCommand ?? "") : "";
+            waitChoices = new List<UninstallChoice>();
+            if (packageCommand.Trim().Length > 0)
+            {
+                UninstallChoice own = new UninstallChoice();
+                own.Entry = new SandboxArpEntry();
+                own.Entry.DisplayName = "The uninstall command of the package";
+                own.Command = packageCommand.Trim();
+                own.Note = "";
+                waitChoices.Add(own);
+            }
+            foreach (UninstallChoice c in SandboxFix.Choices(rep, false)) waitChoices.Add(c);
+            pickQuiet = true;
+            waitPick.Items.Clear();
+            foreach (UninstallChoice c in waitChoices) waitPick.Items.Add(c.Label);
+            waitPick.Visible = waitChoices.Count > 1;
+            if (!waitCommandSet)
+            {
+                // After an attempt that left an entry behind, the command for that entry is the one to try next.
+                int first = ran && rep.ArpLeft.Count > 0 && waitChoices.Count > 1 && packageCommand.Trim().Length > 0 ? 1 : 0;
+                if (waitChoices.Count > 0) waitPick.SelectedIndex = first;
+                waitCommand.Text = waitChoices.Count > 0 ? waitChoices[first].Command : "";
+                waitCommandSet = false;
+            }
+            pickQuiet = false;
+            SandboxStep install = rep.Step("install");
+            bool installOk = install != null && !install.TimedOut && install.ExitCode.HasValue
+                && SandboxReport.KindOf(install.ExitCode.Value, codes) != ReturnCodeKind.Failed && SandboxReport.KindOf(install.ExitCode.Value, codes) != ReturnCodeKind.Retry;
+            waitText.Text = installOk
+                ? "Open the Apps list, the Start menu and the files in the Windows Sandbox window. When you are ready, uninstall from here. You can change the command and try again."
+                : "The install did not end well (see the list above). You can still look around in the Windows Sandbox window, then finish, or try an uninstall command.";
+            waitNote.Text = waitChoices.Count > 1 ? "Pick a command from the new uninstall entries, or write your own." : "";
+            waitNote.Visible = waitNote.Text.Length > 0;
+            if (ran)
+            {
+                SandboxStep u = rep.Step("uninstall");
+                SandboxStep after = rep.StepFor("detect-uninstall", u.Attempt);
+                StringBuilder sb = new StringBuilder();
+                sb.Append("Attempt ").Append(waitAttempt > 0 ? waitAttempt : 1).Append(": ");
+                bool bad = false;
+                if (u.TimedOut) { sb.Append("stopped after the time limit."); bad = true; }
+                else if (u.ExitCode.HasValue)
+                {
+                    sb.Append("exit code ").Append(u.ExitCode.Value.ToString(CultureInfo.InvariantCulture)).Append(" (").Append(SandboxReport.Meaning(u.ExitCode.Value, codes)).Append(").");
+                    ReturnCodeKind k = SandboxReport.KindOf(u.ExitCode.Value, codes);
+                    if (k == ReturnCodeKind.Failed || k == ReturnCodeKind.Retry) bad = true;
+                }
+                else { sb.Append("no exit code."); bad = true; }
+                if (after != null) sb.Append(after.Detected == true ? " The detection rule still finds the app." : " The detection rule no longer finds the app.");
+                if (after != null && after.Detected == true) bad = true;
+                if (rep.ArpLeft.Count > 0)
+                {
+                    List<string> names = new List<string>();
+                    foreach (SandboxArpEntry e in rep.ArpLeft) names.Add(string.IsNullOrEmpty(e.DisplayName) ? e.KeyPath : e.DisplayName);
+                    sb.Append(" Left behind: ").Append(string.Join(", ", names.ToArray())).Append(".");
+                    bad = true;
+                }
+                else if (rep.ArpNew.Count > 0) sb.Append(" Nothing is left behind.");
+                waitResult.Text = sb.ToString();
+                Theme t = Theme;
+                if (t != null) waitResult.ForeColor = bad ? t.WarnFg : t.OkFg;
+                waitResult.Visible = true;
+            }
+            else waitResult.Visible = false;
+            waitUninstall.Text = ran ? "Uninstall again" : "Uninstall now";
+            waitFinish.Text = ran ? "Finish" : "Finish without uninstall";
+            waitPanel.Visible = true;
+            UpdateButtons();
+        }
+
+        void PickWaitChoice()
+        {
+            if (pickQuiet) return;
+            int i = waitPick.SelectedIndex;
+            if (i < 0 || i >= waitChoices.Count) return;
+            waitCommand.Text = waitChoices[i].Command;
+            waitCommandSet = true;
+            waitNote.Text = string.IsNullOrEmpty(waitChoices[i].Note) ? "" : waitChoices[i].Note + " Guessed from the uninstall entry. Test it.";
+            waitNote.Visible = waitNote.Text.Length > 0;
+        }
+
+        bool SandboxOpen { get { return run != null && watch != null && !watch.IsFinished; } }
+
+        void SendUninstall()
+        {
+            if (!SandboxOpen || !waitingForUser || requestSent) return;
+            string command = waitCommand.Text.Trim();
+            long id = requestId + 1;
+            string prepared = SandboxScripts.PrepareCommand(command, "uninstall-msi-" + id.ToString(CultureInfo.InvariantCulture) + ".log");
+            string why = SandboxRequests.CheckCommand(prepared);
+            if (why != null)
+            {
+                waitResult.Text = why;
+                waitResult.Visible = true;
+                return;
+            }
+            try { SandboxRequests.WriteUninstall(run.ResultsFolder, id, prepared); }
+            catch (Exception ex) { Error(ex); return; }
+            requestId = id;
+            requestSent = true;
+            waitResult.Text = "Sent to the sandbox. The uninstall starts in a moment.";
+            waitResult.Visible = true;
+            Log("Uninstall in the sandbox: " + command);
+            UpdateButtons();
+        }
+
+        void SendFinish()
+        {
+            if (!SandboxOpen || !waitingForUser || requestSent) return;
+            long id = requestId + 1;
+            try { SandboxRequests.WriteFinish(run.ResultsFolder, id); }
+            catch (Exception ex) { Error(ex); return; }
+            requestId = id;
+            requestSent = true;
+            waitResult.Text = "Finishing. The sandbox collects the logs...";
+            waitResult.Visible = true;
+            Log("Finish requested in the sandbox.");
             UpdateButtons();
         }
 
@@ -671,7 +954,7 @@ namespace PackVice
             string cmd = FixedCommand(false);
             if (cmd.Length == 0) return;
             uninstall.Text = cmd;
-            testUninstall.Checked = true;
+            if (uninstallMode.SelectedIndex == (int)UninstallMode.None) uninstallMode.SelectedIndex = (int)UninstallMode.Right;
             Log("Testing again with the uninstall command: " + cmd);
             Start();
         }
@@ -703,6 +986,8 @@ namespace PackVice
             useRule.Enabled = entry && pkg != null;
             useUninstall.Enabled = entry && pkg != null;
             entryHint.Visible = !entry;
+            waitUninstall.Enabled = waitingForUser && !requestSent && waitCommand.Text.Trim().Length > 0;
+            waitFinish.Enabled = waitingForUser && !requestSent;
             bool cmd = fixCommand.Text.Trim().Length > 0;
             fixTest.Enabled = cmd && (watch == null || watch.IsFinished);
             fixUse.Enabled = cmd && pkg != null;
@@ -797,7 +1082,8 @@ namespace PackVice
         }
 
         // --select report (the default): the wrapper that left an entry behind, with the fix. clean: a test that passed.
-        // entry: the same report with an entry selected. running: a test in progress.
+        // entry: the same report with an entry selected. running: a test in progress. waiting: Wait mode, installed, the
+        // panel shown. attempt: Wait mode after one uninstall that left an entry behind. noun: Do not uninstall, the report.
         public override void Shot(ShotRequest r)
         {
             string sel = r == null ? null : r.Select;
@@ -827,19 +1113,50 @@ namespace PackVice
             }
             SandboxReport rep = new SandboxReport();
             rep.Valid = true;
-            rep.Done = true;
+            rep.Done = sel != "waiting" && sel != "attempt";
             rep.Steps.Add(DemoStep("install", 0, 38));
             rep.Steps.Add(DemoDetect("detect-install", true));
-            rep.Steps.Add(DemoStep("uninstall", 0, 21));
-            rep.Steps.Add(DemoDetect("detect-uninstall", false));
+            if (sel != "waiting" && sel != "noun")
+            {
+                SandboxStep un = DemoStep("uninstall", 0, 21);
+                SandboxStep after = DemoDetect("detect-uninstall", false);
+                if (sel == "attempt") un.Attempt = after.Attempt = 1;
+                rep.Steps.Add(un);
+                rep.Steps.Add(after);
+            }
             SandboxArpEntry wrapper = DemoEntry("Example Notes", "4.2.0", "{0B5E6C02-1D4A-4F6B-8C7E-3A9D2F1E5B70}", "{0B5E6C02-1D4A-4F6B-8C7E-3A9D2F1E5B70}", "MsiExec.exe /X{0B5E6C02-1D4A-4F6B-8C7E-3A9D2F1E5B70}");
             SandboxArpEntry inner = DemoEntry("Example Notes 4.2", "4.2", "Example Notes", null, "\"C:\\Program Files\\Example Notes\\Uninstall.exe\"");
             rep.ArpNew.Add(wrapper);
             rep.ArpNew.Add(inner);
-            if (sel != "clean") rep.ArpLeft.Add(inner);
-            else rep.ArpNew.Remove(inner);
+            if (sel != "clean" && sel != "waiting" && sel != "noun") rep.ArpLeft.Add(inner);
+            else if (sel == "clean") rep.ArpNew.Remove(inner);
             rep.Logs.Add(@"logs\install-msi.log");
-            rep.Logs.Add(@"logs\uninstall-msi.log");
+            if (sel != "waiting" && sel != "noun") rep.Logs.Add(@"logs\uninstall-msi.log");
+            if (sel == "waiting" || sel == "attempt")
+            {
+                rep.Mode = "wait";
+                runMode = UninstallMode.Wait;
+                uninstallRows = true;
+                uninstallMode.SelectedIndex = (int)UninstallMode.Wait;
+                waitingForUser = true;
+                waitAttempt = sel == "attempt" ? 1 : 0;
+                report = null;
+                liveText = sel == "attempt" ? "Attempt 1 is done. The sandbox waits for you" : "The app is installed. The sandbox waits for you";
+                live.Text = liveText;
+                ShotBusy(start, "Windows Sandbox is open: waiting for you", -1, waitPanel);
+                FillSteps(rep, true);
+                FillArp(rep, sel == "attempt");
+                ShowWaitPanel(rep, sel == "attempt");
+                ScrollToReport();
+                return;
+            }
+            if (sel == "noun")
+            {
+                rep.Mode = "none";
+                runMode = UninstallMode.None;
+                uninstallMode.SelectedIndex = (int)UninstallMode.None;
+                ResetSteps(false);
+            }
             report = rep;
             ShowReport(rep, rep.Verdict(p.ReturnCodes));
             if (sel == "entry" && arp.Items.Count > 0) arp.Items[arp.Items.Count - 1].Selected = true;

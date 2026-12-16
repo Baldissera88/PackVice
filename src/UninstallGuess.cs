@@ -60,6 +60,13 @@ namespace PackVice
                 note = "WiX Burn bundle: the uninstall runs quiet.";
                 return Quote(exe) + " " + args.Trim() + " /quiet /norestart";
             }
+            // Chrome, Edge, Brave and Vivaldi: ...\Installer\setup.exe --uninstall. Without --force-uninstall it asks first.
+            if (file.Equals("setup.exe", StringComparison.OrdinalIgnoreCase) && lowerArgs.Contains("--uninstall")
+                && (exe.IndexOf("\\Installer\\", StringComparison.OrdinalIgnoreCase) >= 0 || exe.IndexOf("/Installer/", StringComparison.OrdinalIgnoreCase) >= 0))
+            {
+                note = "Chromium-based browser: the uninstall runs without asking with --force-uninstall.";
+                return Quote(exe) + " " + args.Trim() + (lowerArgs.Contains("--force-uninstall") ? "" : " --force-uninstall");
+            }
             if (InnoName.IsMatch(file))
             {
                 note = "Inno Setup uninstaller.";

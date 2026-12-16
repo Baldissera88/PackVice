@@ -202,6 +202,7 @@ namespace PackVice
         public const string Sandbox32Bit = "Sandbox32Bit";
         public const string SandboxTimeoutMinutes = "SandboxTimeoutMinutes";
         public const string SandboxCloseWhenDone = "SandboxCloseWhenDone";
+        public const string SandboxUninstallMode = "SandboxUninstallMode";
         public const string RemoteComputers = "RemoteComputers";
         public const string PsadtAuthor = "PsadtAuthor";
         public const string LogVicePath = "LogVicePath";

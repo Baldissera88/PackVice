@@ -120,6 +120,25 @@ namespace PackVice
             return f;
         }
 
+        // Is the sandbox still there: its programs, or the memory of its virtual machine. Best effort. vmmem is also WSL,
+        // so a PC with WSL running always says yes, which only means that a closed window is not noticed.
+        public static bool IsAlive()
+        {
+            if (IsRunning()) return true;
+            foreach (string n in new string[] { "vmmemWindowsSandbox", "vmmem" })
+            {
+                try
+                {
+                    Process[] p = Process.GetProcessesByName(n);
+                    bool any = p.Length > 0;
+                    foreach (Process x in p) x.Dispose();
+                    if (any) return true;
+                }
+                catch (Exception) { }
+            }
+            return false;
+        }
+
         public static bool IsRunning()
         {
             foreach (string n in new string[] { "WindowsSandbox", "WindowsSandboxClient", "WindowsSandboxRemoteSession" })
@@ -137,6 +156,34 @@ namespace PackVice
         }
     }
 
+    // What happens to the app after the install: it is removed right away, it waits for the button, or it stays.
+    public enum UninstallMode { Right, Wait, None }
+
+    public static class UninstallModes
+    {
+        public static string Key(UninstallMode m)
+        {
+            return m == UninstallMode.Wait ? "wait" : m == UninstallMode.None ? "none" : "right";
+        }
+
+        public static UninstallMode Parse(string key)
+        {
+            if (string.Equals(key, "wait", StringComparison.OrdinalIgnoreCase)) return UninstallMode.Wait;
+            if (string.Equals(key, "none", StringComparison.OrdinalIgnoreCase)) return UninstallMode.None;
+            return UninstallMode.Right;
+        }
+
+        public static string Label(UninstallMode m)
+        {
+            switch (m)
+            {
+                case UninstallMode.Wait: return "Wait, I uninstall with a button";
+                case UninstallMode.None: return "Do not uninstall";
+                default: return "Uninstall right after the install";
+            }
+        }
+    }
+
     public sealed class SandboxOptions
     {
         public AppPackage Package;
@@ -146,7 +193,23 @@ namespace PackVice
         public bool Run32Bit = true;
         public int TimeoutMinutes = 30;
         public bool CloseWhenDone;
-        public bool TestUninstall = true;
+        public UninstallMode Uninstall = UninstallMode.Right;
+        // Minutes that the sandbox waits for a request in Wait mode, counted again after every attempt.
+        public const int WaitMinutes = 120;
+
+        // The old yes or no: any uninstall at all.
+        public bool TestUninstall
+        {
+            get { return Uninstall != UninstallMode.None; }
+            set
+            {
+                if (!value) Uninstall = UninstallMode.None;
+                else if (Uninstall == UninstallMode.None) Uninstall = UninstallMode.Right;
+            }
+        }
+
+        // The mode that really runs: a discover run never uninstalls.
+        public UninstallMode EffectiveUninstall { get { return Discover ? UninstallMode.None : Uninstall; } }
         // Only installs and reads the new uninstall entries. No detection and no uninstall step.
         public bool Discover;
 
@@ -166,6 +229,7 @@ namespace PackVice
             o.Run32Bit = Settings.GetBool(PrefKeys.Sandbox32Bit, true);
             o.TimeoutMinutes = Settings.GetInt(PrefKeys.SandboxTimeoutMinutes, 30, 1, 240);
             o.CloseWhenDone = Settings.GetBool(PrefKeys.SandboxCloseWhenDone, false);
+            o.Uninstall = UninstallModes.Parse(Settings.Get(PrefKeys.SandboxUninstallMode, "right"));
             return o;
         }
     }

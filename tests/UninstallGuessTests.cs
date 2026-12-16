@@ -13,6 +13,7 @@ namespace PackVice.Tests
             Inno();
             Nsis();
             Burn();
+            Chromium();
             Squirrel();
             InstallShield();
             Unknown();
@@ -24,6 +25,23 @@ namespace PackVice.Tests
         {
             string note;
             return UninstallGuess.FromStrings(uninstall, quiet, code, out note);
+        }
+
+        static void Chromium()
+        {
+            string chrome = "\"C:\\Program Files\\Google\\Chrome\\Application\\120.0.6099.109\\Installer\\setup.exe\" --uninstall --channel=stable --system-level --verbose-logging";
+            T.Equal(chrome + " --force-uninstall", Guess(chrome, null, null), "uninstall: Chrome gets --force-uninstall");
+            string edge = "\"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\120.0.2210.91\\Installer\\setup.exe\" --uninstall --system-level --verbose-logging --force-uninstall";
+            T.Equal(edge, Guess(edge, null, null), "uninstall: --force-uninstall is not added twice");
+            string brave = "C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\120.1.61.109\\Installer\\setup.exe --uninstall --system-level";
+            T.Equal("\"C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\120.1.61.109\\Installer\\setup.exe\" --uninstall --system-level --force-uninstall", Guess(brave, null, null), "uninstall: Brave, unquoted path with spaces");
+            string vivaldi = "\"C:\\Program Files\\Vivaldi\\Application\\6.5.3206.50\\Installer\\setup.exe\" --uninstall";
+            T.Equal(vivaldi + " --force-uninstall", Guess(vivaldi, null, null), "uninstall: Vivaldi");
+            string other = "\"C:\\Demo\\setup.exe\" --uninstall";
+            T.Check(!Guess(other, null, null).Contains("--force-uninstall"), "uninstall: a setup.exe outside an Installer folder is left alone");
+            string note;
+            UninstallGuess.FromStrings(chrome, null, null, out note);
+            T.Check(note != null && note.Contains("Chromium"), "uninstall: Chromium note");
         }
 
         static void Msi()

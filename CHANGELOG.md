@@ -6,7 +6,8 @@ All versions of PackVice, newest first.
 
 | Version | Highlights | Upgrade |
 |---|---|---|
-| **3.0.4** (latest) | Every page shows what it is doing and how it ended: a busy button, the strip, and a result line with a button to go on | Run the 3.0.4 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build |
+| **3.0.5** (latest) | Test in Sandbox can wait after the install, so you look around and uninstall with a button, or not uninstall at all | Run the 3.0.5 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build |
+| 3.0.4 | Every page shows what it is doing and how it ended: a busy button, the strip, and a result line with a button to go on | |
 | 3.0.3 | A winget download that differs from the manifest can be checked and kept, an MSI is no longer wrapped in an MSI, a clearer busy strip and a clearer Activity panel | |
 | 3.0.2 | Easier to read in the dark themes, a shorter Test in Sandbox page, and the sandbox now finds what an uninstall leaves behind and helps you fix the uninstall command | |
 | 3.0.1 | Wrap EXE in MSI no longer repeats the setup file in the install command, and Test in Sandbox reports a step that stops without a result at once | |
@@ -14,6 +15,29 @@ All versions of PackVice, newest first.
 | 0.0.2 | First public preview: Analyze, MSI editor with MST transforms, Build MSI, Script to EXE / MSI, EXE version and icon, Intune package, Sign | |
 
 ![PackVice Home in the Vice theme](docs/images/home.png)
+
+## PackVice 3.0.5
+
+16 December 2026.
+
+| | |
+|---|---|
+| Product code | `{1B62CAB6-6E2F-4A99-91EA-A2FBC6C1A1AD}` |
+| Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (unchanged) |
+| Files | `PackVice.msi`, `PackVice.exe`, `SHA256SUMS.txt` |
+
+### Changed in 3.0.5
+
+- **Test in Sandbox**: the **Test the uninstall** box is now a choice, **Uninstall**, in Options and in Settings: **Uninstall right after the install** (as before, the default), **Wait, I uninstall with a button** and **Do not uninstall**.
+- **Wait**: the sandbox stays open after the install and the detection, so you can look at the Apps list, the Start menu and the files. The page shows **The app is installed in the sandbox. Look around, then uninstall.** with the uninstall command (from the package, with the silent commands of the new uninstall entries to pick from), **Uninstall now** and **Finish without uninstall**. After an attempt the page shows the exit code, the detection and what is left behind, and **Uninstall again** and **Finish** stay on. Every attempt is kept; the report is about the last one and lists the earlier ones. A closed Windows Sandbox window is noticed and the report ends with a note.
+- **Do not uninstall**: the report says the uninstall was not tested, as a note and not a warning.
+- The uninstall command of the Chromium browsers (Chrome, Edge, Brave, Vivaldi: `...\Installer\setup.exe --uninstall`) gets `--force-uninstall`, so it runs without asking.
+
+### Fixed in 3.0.5
+
+- Publish to Intune shows the wait for Intune once, under the bar, and no longer a second time in the step row.
+- Build MSI (load and save a project) and the MSI editor (Add row, Edit summary, Delete rows) no longer stop the window while they work.
+- The busy label of a job that waits for another one on the same page stays with that job.
 
 ## PackVice 3.0.4
 
@@ -195,13 +219,14 @@ PackVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs o
 
 | Package | How to upgrade from an earlier version |
 |---|---|
-| PackVice.msi | Run the 3.0.4 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build in place, with no uninstall needed |
+| PackVice.msi | Run the 3.0.5 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build in place, with no uninstall needed |
 | PackVice.exe (portable) | Use the new PackVice.exe. Your settings stay |
 
 | MSI setting | Value |
 |---|---|
 | Install command | `msiexec /i PackVice.msi /qn` |
-| Uninstall command | `msiexec /x {D248C036-7194-49F3-95D5-D0985CAD7561} /qn` |
+| Uninstall command | `msiexec /x {1B62CAB6-6E2F-4A99-91EA-A2FBC6C1A1AD} /qn` |
+| Product code (3.0.5) | `{1B62CAB6-6E2F-4A99-91EA-A2FBC6C1A1AD}` |
 | Product code (3.0.4) | `{D248C036-7194-49F3-95D5-D0985CAD7561}` |
 | Product code (3.0.3) | `{3DC836D1-1BC8-459B-AA56-F9C2CA581F88}` |
 | Product code (3.0.2) | `{ED793713-952F-4FCF-AC33-2632D16FB7EF}` |
@@ -210,4 +235,4 @@ PackVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs o
 | Product code (0.0.2) | `{BD186A9A-6FF3-45B9-8012-CDE80918EB50}` |
 | Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (the same for every version) |
 
-In Intune or Configuration Manager, add 3.0.4 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.
+In Intune or Configuration Manager, add 3.0.5 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.
