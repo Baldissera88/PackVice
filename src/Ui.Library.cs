@@ -537,7 +537,7 @@ namespace PackVice
                 new string[] { "Name", "Publisher", "Description", "Information URL", "Winget id", "Notes" },
                 new string[] { a.Name, a.Publisher, a.Description, a.InformationUrl, a.WingetId, a.Notes }, null);
             if (r == null) return;
-            if (r[0].Trim().Length == 0) { Ui.Notify(FindForm(), "The app needs a name.", AppInfo.Name); return; }
+            if (r[0].Trim().Length == 0) { ShowResult(ResultKind.Info, "The app needs a name.", ""); return; }
             a.Name = r[0].Trim();
             a.Publisher = Empty(r[1]);
             a.Description = Empty(r[2]);
@@ -580,7 +580,11 @@ namespace PackVice
                 if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
                 string target = d.FileName;
                 string id = a.Id;
-                Run("Exporting " + a.Name, delegate () { store.Export(id, target); }, delegate { Log("Exported " + target); });
+                Run("Exporting " + a.Name, delegate () { store.Export(id, target); }, delegate
+                {
+                    Log("Exported " + target);
+                    ShowDone("Exported " + a.Name + ".", "The file is " + target + ".", OpenFolderAction(target, "Show the file"));
+                });
             }
         }
 
@@ -602,6 +606,7 @@ namespace PackVice
             Run("Importing " + Path.GetFileName(file), delegate () { imported = store.Import(file); }, delegate
             {
                 Log("Imported " + imported.Name + " from " + file);
+                ShowDone("Imported " + imported.Name + ".", "It is in the library now.");
                 LoadApps(imported.Id, null);
             });
         }
@@ -616,6 +621,7 @@ namespace PackVice
             Run("Deleting " + a.Name, delegate () { store.Delete(id); }, delegate
             {
                 Log("Deleted " + a.Name);
+                ShowDone("Deleted " + a.Name + " from the library.", "The folder is moved to .deleted inside the library folder, so you can get it back.");
                 LoadApps(null, null);
             });
         }
@@ -631,13 +637,13 @@ namespace PackVice
                 LibraryVersion latest = a.Latest;
                 if (found == null || found.Versions.Count == 0)
                 {
-                    Ui.Notify(FindForm(), "There is no package with the id " + id + " in the winget catalog.", AppInfo.Name);
+                    ShowResult(ResultKind.Info, "There is no package with the id " + id + " in the winget catalog.", "");
                     return;
                 }
                 string newest = found.Versions[0];
                 if (latest != null && WingetVersion.Compare(newest, latest.Version) <= 0)
                 {
-                    Ui.Notify(FindForm(), a.Name + " " + latest.Version + " is the newest version in winget.", AppInfo.Name);
+                    ShowResult(ResultKind.Info, a.Name + " " + latest.Version + " is the newest version in winget.", "");
                     return;
                 }
                 string have = latest == null ? "no version" : latest.Version;
@@ -682,6 +688,7 @@ namespace PackVice
                 if (!ok || v == null) { LoadApps(app.Id, null); return; }
                 Usage.Count(UsageCounters.LibraryNewVersion);
                 Log("Saved " + app.Name + " " + v.Version + " in the library.");
+                ShowDone("Saved " + app.Name + " " + v.Version + " in the library.", build ? "The .intunewin of this version is built and kept with it." : "");
                 LoadApps(app.Id, null);
                 if (publishAction != null) Publish(app, v, publishAction);
             });
@@ -709,15 +716,24 @@ namespace PackVice
             LibraryVersion v = SelectedVersion;
             if (a == null || v == null) return;
             AppPackage pkg = store.ToPackage(a, v);
-            if (string.IsNullOrEmpty(pkg.SourceFolder) || !Directory.Exists(pkg.SourceFolder))
+            if (string.IsNullOrEmpty(pkg.SourceFolder))
             {
-                Ui.Notify(FindForm(), "The source folder of this version is not there:\r\n" + pkg.SourceFolder, AppInfo.Name);
+                ShowResult(ResultKind.Info, "This version has no source folder.", "");
                 return;
             }
             bool keep = Settings.GetBool(LibrarySettings.KeepBuildsKey, true);
-            SaveApp("Building " + a.Name + " " + v.Version, a, delegate (IJob job) { v.IntuneWin = MakeBuild(a, v, pkg, keep, job); }, delegate (bool ok)
+            SaveApp("Building " + a.Name + " " + v.Version, a, delegate (IJob job)
             {
-                if (ok) Log("Built " + v.IntuneWin);
+                // The folder can be on a share: it is checked here, off the window thread.
+                if (!Directory.Exists(pkg.SourceFolder)) throw new DirectoryNotFoundException("The source folder of this version is not there: " + pkg.SourceFolder + ". Connect the share or change the folder, then try again.");
+                v.IntuneWin = MakeBuild(a, v, pkg, keep, job);
+            }, delegate (bool ok)
+            {
+                if (ok)
+                {
+                    Log("Built " + v.IntuneWin);
+                    ShowDone("Built the .intunewin of " + a.Name + " " + v.Version + ".", "It is kept with this version in the library.", new ResultAction("Publish to Intune", Glyph.Cloud, delegate { Publish(a, v, HandoffActions.PublishNew); }));
+                }
                 LoadApps(a.Id, null);
             });
         }
@@ -730,7 +746,7 @@ namespace PackVice
             LibraryVersion v = SelectedVersion;
             if (a == null || v == null || store == null) return;
             if (!Go(pageId, Handoff.ForPackage(action, store.ToPackage(a, v))))
-                Ui.Notify(FindForm(), "That page is not available.", AppInfo.Name);
+                ShowResult(ResultKind.Info, "That page is not available.", "");
         }
 
         void Publish(LibraryApp a, LibraryVersion v, string action)
@@ -738,7 +754,7 @@ namespace PackVice
             AppPackage p = store.ToPackage(a, v);
             if (action == HandoffActions.PublishNew) p.IntuneAppId = null;
             if (!Go(PageIds.Publish, Handoff.ForPackage(action, p)))
-                Ui.Notify(FindForm(), "Publish to Intune is not available.", AppInfo.Name);
+                ShowResult(ResultKind.Info, "Publish to Intune is not available.", "");
         }
 
         void ShowPublishMenu()
@@ -759,12 +775,12 @@ namespace PackVice
         {
             LibraryVersion v = SelectedVersion;
             if (v == null || string.IsNullOrEmpty(v.SourceFolder)) return;
-            try
+            string folderPath = v.SourceFolder;
+            WhenFound(folderPath, true, delegate
             {
-                if (!Directory.Exists(v.SourceFolder)) { Ui.Notify(FindForm(), "The folder is not there:\r\n" + v.SourceFolder, AppInfo.Name); return; }
-                System.Diagnostics.Process.Start("explorer.exe", "\"" + v.SourceFolder + "\"");
-            }
-            catch (Exception ex) { Error(ex); }
+                string err = ResultActions.Reveal(folderPath);
+                if (err != null) ShowResult(ResultKind.Failed, "The folder could not be opened.", err);
+            });
         }
 
         // ---------- from other pages ----------
@@ -797,7 +813,7 @@ namespace PackVice
                 WhenLoaded(delegate
                 {
                     LibraryApp a = FindApp(p);
-                    if (a == null) { Ui.Notify(FindForm(), "That app is not in the library.", AppInfo.Name); return; }
+                    if (a == null) { ShowResult(ResultKind.Info, "That app is not in the library.", ""); return; }
                     SelectApp(a);
                     OpenNewVersion(a, p.SetupPath, p);
                 });

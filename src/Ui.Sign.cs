@@ -65,6 +65,16 @@ namespace PackVice
             files.Items.Add(@"C:\Packages\Example Notes\notes.exe");
             files.Items.Add(@"C:\Packages\Example Notes 4.2.1.msi");
             result.Text = "notes.exe: Valid, signed by Example Software, timestamped\r\nExample Notes 4.2.1.msi: NotSigned\r\n";
+            if (r != null && r.Select == "busy")
+            {
+                result.Text = "";
+                ShotBusy(HeadButton("Sign"), "Signing 2 files", -1);
+            }
+            else if (r != null && r.Select == "done")
+            {
+                result.Text = "notes.exe: Signed, timestamped\r\nExample Notes 4.2.1.msi: Signed, timestamped\r\n";
+                ShowDone("Signed 2 files.", "The result is listed below. A timestamp keeps the signature valid after the certificate expires.", new ResultAction("Open folder", Glyph.Folder, null), new ResultAction("Check signatures", Glyph.Check, null));
+            }
         }
 
         public override bool CanOpen(string p) { return File.Exists(p); }
@@ -90,16 +100,17 @@ namespace PackVice
         void LoadCerts()
         {
             certs.Items.Clear();
-            try
+            // The stores can be slow (a smart card, a policy): they are read in the background.
+            Dlg.Work<List<SigningCert>>(this, delegate { return new List<SigningCert>(Signer.FindCodeSigningCerts()); }, delegate (List<SigningCert> found)
             {
-                foreach (SigningCert c in Signer.FindCodeSigningCerts()) certs.Items.Add(c);
-            }
-            catch (Exception ex) { Log("Could not read the certificate stores: " + ex.Message); }
-            string saved = Settings.Get("CertThumbprint", "");
-            for (int i = 0; i < certs.Items.Count; i++)
-                if (((SigningCert)certs.Items[i]).Thumbprint == saved) certs.SelectedIndex = i;
-            if (certs.SelectedIndex < 0 && certs.Items.Count > 0) certs.SelectedIndex = 0;
-            if (certs.Items.Count == 0) Log("No code signing certificate with a private key was found in your certificate stores.");
+                certs.Items.Clear();
+                foreach (SigningCert c in found) certs.Items.Add(c);
+                string saved = Settings.Get("CertThumbprint", "");
+                for (int i = 0; i < certs.Items.Count; i++)
+                    if (((SigningCert)certs.Items[i]).Thumbprint == saved) certs.SelectedIndex = i;
+                if (certs.SelectedIndex < 0 && certs.Items.Count > 0) certs.SelectedIndex = 0;
+                if (certs.Items.Count == 0) Log("No code signing certificate with a private key was found in your certificate stores.");
+            }, delegate (Exception ex) { Log("Could not read the certificate stores: " + ex.Message); });
         }
 
         List<string> FileList()
@@ -122,10 +133,14 @@ namespace PackVice
             if (c != null && pfxPath.Length == 0) Settings.Set("CertThumbprint", c.Thumbprint);
             string text = null;
             bool ok = false;
-            Run("Signing " + l.Count + " file(s)", delegate () { text = Signer.Sign(l, pfxPath.Length > 0 ? null : c, pfxPath, pw, ts, out ok); }, delegate ()
+            string what = l.Count == 1 ? "Signing " + Path.GetFileName(l[0]) : "Signing " + l.Count + " files";
+            Run(what, delegate () { text = Signer.Sign(l, pfxPath.Length > 0 ? null : c, pfxPath, pw, ts, out ok); }, delegate ()
             {
                 result.Text = text.Replace("\n", "\r\n").Replace("\r\r\n", "\r\n");
                 Log(ok ? "Signed " + l.Count + " file(s)" : "Signing failed for one or more files. See the result.");
+                string folder = Path.GetDirectoryName(l[0]);
+                if (ok) ShowDone(l.Count == 1 ? "Signed " + Path.GetFileName(l[0]) + "." : "Signed " + l.Count + " files.", "The result is listed below. A timestamp keeps the signature valid after the certificate expires.", OpenFolderAction(folder, "Open folder"), new ResultAction("Check signatures", Glyph.Check, delegate { Verify(); }));
+                else ShowResult(ResultKind.Failed, "Not every file was signed.", "The result below says which file failed and why. Check the certificate, its password and the timestamp server, then sign again.", new ResultAction("Check signatures", Glyph.Check, delegate { Verify(); }));
             });
         }
 
@@ -134,7 +149,11 @@ namespace PackVice
             List<string> l = FileList();
             if (l.Count == 0) { Error(new ArgumentException("Add the files to check.")); return; }
             string text = null;
-            Run("Checking signatures", delegate () { text = Signer.Verify(l); }, delegate () { result.Text = text.Replace("\n", "\r\n").Replace("\r\r\n", "\r\n"); });
+            Run("Checking signatures", delegate () { text = Signer.Verify(l); }, delegate ()
+            {
+                result.Text = text.Replace("\n", "\r\n").Replace("\r\r\n", "\r\n");
+                ShowDone("Checked " + l.Count + (l.Count == 1 ? " file." : " files."), "The signature of each file is listed in the result below.");
+            });
         }
     }
 }

@@ -38,7 +38,8 @@ All apps, names, tenants and computers in the pictures are made up.
 | Sidebar | The pages in four groups: **Start** (Home, Library), **Inspect** (Analyze, Installed apps, Winget, MSI editor, Compare and check), **Build** (Build MSI, Script to EXE / MSI, EXE version and icon, PSADT package, Sign) and **Intune** (Intune package, Test in Sandbox, Publish to Intune). **Settings** is at the bottom. **Fold** shows only the icons. The sidebar also folds by itself in a narrow window |
 | Top bar | Back and Forward, **Open**, a search box that opens the command palette, and the theme button |
 | Page | The page you chose. The buttons of the page are in its head, and they are also in the command palette |
-| Busy strip | Under the top bar while PackVice works: what it does, how long, a hint when it takes long, and Cancel where the job can be cancelled. A dot beside the page in the sidebar pulses, and the window title says "working" |
+| Busy strip | Under the top bar while PackVice works: what it does, how long, a hint when it takes long, and Cancel where the job can be cancelled. A dot beside the page in the sidebar pulses, and the window title says "working". The button that started the job shows a spinner and its own word ("Building...", "Reading PC-01..."), and the other buttons are off until it ends |
+| Result line | Under the head of the page when a job ends: green with a button to go on (Open folder, Test in Sandbox, Publish to Intune), amber for a note, red with the error in plain words and what to do. **Close** removes it |
 | Activity panel | At the bottom, with Ctrl+J. Drag its top edge to change the height. A line for each thing PackVice did: files read, commands built, calls to Microsoft Graph, downloads. It also lists command line options that PackVice did not understand |
 | Status | The version, and a note with **Install** when a new version is out |
 

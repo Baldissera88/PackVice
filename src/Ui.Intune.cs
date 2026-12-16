@@ -84,6 +84,9 @@ namespace PackVice
             install.Text = "ExampleNotes-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-";
             uninstall.Text = "\"C:\\Program Files\\Example Notes\\unins000.exe\" /VERYSILENT /NORESTART";
             detectFile.Text = @"C:\Program Files\Example Notes\notes.exe";
+            if (r != null && r.Select == "busy") ShotBusy(HeadButton("Create package"), "Creating the Intune package", -1);
+            else if (r != null && r.Select == "done")
+                ShowDone("Made ExampleNotes-Setup.intunewin.", "Upload it as a Windows app (Win32) in Intune, or let PackVice publish it.", new ResultAction("Open folder", Glyph.Folder, null), new ResultAction("Publish to Intune", Glyph.Cloud, null));
         }
 
         public override bool CanOpen(string p) { return p.EndsWith(".intunewin", StringComparison.OrdinalIgnoreCase); }
@@ -144,13 +147,20 @@ namespace PackVice
         {
             string sp = SetupPath();
             Func<string, AppPackage> guess = Services.GuessPackage;
-            if (sp == null || guess == null || !File.Exists(sp)) return;
-            try
+            if (sp == null || guess == null) return;
+            AppPackage found = null;
+            // The setup file can be big and on a share: it is read off the window thread.
+            Run("Reading " + Path.GetFileName(sp), delegate ()
             {
-                package0 = guess(sp);
+                if (!File.Exists(sp)) return;
+                try { found = guess(sp); }
+                catch (Exception ex) { SafeLog("Could not read " + Path.GetFileName(sp) + ": " + ex.Message); }
+            }, delegate
+            {
+                if (found == null) return;
+                package0 = found;
                 ShowPackage(package0);
-            }
-            catch (Exception ex) { Log("Could not read " + Path.GetFileName(sp) + ": " + ex.Message); }
+            });
         }
 
         // The package of the page: what it was prefilled with, changed by what is in the fields now.
@@ -222,6 +232,7 @@ namespace PackVice
                 madePackage = result;
                 Usage.Count(UsageCounters.IntuneWinCreate);
                 Log("Upload " + result + " as a Windows app (Win32) in Intune.");
+                ShowDone("Made " + Path.GetFileName(result) + ".", "Upload it as a Windows app (Win32) in Intune, or let PackVice publish it.", OpenFolderAction(result, "Open folder"), new ResultAction("Publish to Intune", Glyph.Cloud, delegate { Hand(PageIds.Publish, HandoffActions.PublishNew); }));
             });
         }
 
@@ -231,7 +242,10 @@ namespace PackVice
             string o = extractTo.Text.Trim().Trim('"');
             if (!File.Exists(p)) { Error(new FileNotFoundException("Choose a .intunewin file.")); return; }
             if (o.Length == 0) o = extractTo.Text = Path.Combine(Path.GetDirectoryName(p), Path.GetFileNameWithoutExtension(p) + "-extracted");
-            Run("Extracting " + Path.GetFileName(p), delegate () { IntuneWin.Extract(p, o, SafeLog); }, null);
+            Run("Extracting " + Path.GetFileName(p), delegate () { IntuneWin.Extract(p, o, SafeLog); }, delegate
+            {
+                ShowDone("Extracted " + Path.GetFileName(p) + ".", "The files are in " + o + ".", OpenFolderAction(o, "Open folder"));
+            });
         }
     }
 }

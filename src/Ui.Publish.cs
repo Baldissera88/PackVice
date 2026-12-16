@@ -62,6 +62,16 @@ namespace PackVice
         Button btnCancel, btnOpen, btnSave, btnAnother, btnDelete, btnRetry, btnBack;
         bool publishing;
         CancellationTokenSource cts;
+        // The work that the busy strip shows, and what Intune is waited for: the words and the seconds are made once a second.
+        Work pubWork;
+        string pubWhat;
+        PublishStep waitStep = PublishStep.Done;
+        DateTime waitStarted;
+        int pubPercent = -1;
+        string pubProgress = "";
+        string runIntro = "";
+        bool cancelling;
+        readonly System.Windows.Forms.Timer waitClock = new System.Windows.Forms.Timer();
         IntunePublisher publisher;
         PublishResult lastResult;
         string failedAppId;
@@ -374,7 +384,7 @@ namespace PackVice
             UiStyle.Apply(lblFacts, Theme);
             Changed();
             string sel = r == null ? null : r.Select;
-            if (sel != "progress" && sel != "done") return;
+            if (sel != "progress" && sel != "done" && sel != "waiting" && sel != "failed") return;
 
             string what = "Example Notes 4.2.0";
             lblRunTitle.Text = "Publishing " + what;
@@ -390,6 +400,40 @@ namespace PackVice
                 lastResult = new PublishResult();
                 lastResult.AppId = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
                 SetRunButtons(false, true, true, true, false, false, false);
+                ShowDone(what + " is in Intune.", "The app id is " + lastResult.AppId + ". Intune can take a few minutes to show the new content to devices.", new ResultAction("Open in Intune", Glyph.Cloud, null), new ResultAction("Save to library", Glyph.Library, null));
+            }
+            else if (sel == "failed")
+            {
+                foreach (PublishStep s in steps)
+                {
+                    if (s == PublishStep.Done) continue;
+                    if (s == PublishStep.WaitCommit) break;
+                    stepList.Set(s, PublishStepState.Done);
+                }
+                stepList.Set(PublishStep.WaitCommit, PublishStepState.Failed);
+                bar.Value = 93;
+                lblRunTitle.Text = "Publishing stopped";
+                lblRunStatus.Tag = "warn";
+                lblRunStatus.Text = "Intune did not finish processing the uploaded file in time (commitFileTimedOut). Try again. A half-made app is in Intune. Delete it, or try again to delete it and start over.";
+                SetRunButtons(false, false, false, false, true, true, true);
+                ShowResult(ResultKind.Failed, "Publishing " + what + " did not finish.", "Intune did not finish processing the uploaded file in time (commitFileTimedOut). Try again. A half-made app is in Intune. Delete it, or try again to delete it and start over.");
+            }
+            else if (sel == "waiting")
+            {
+                foreach (PublishStep s in steps)
+                {
+                    if (s == PublishStep.Done) continue;
+                    if (s == PublishStep.WaitCommit) break;
+                    stepList.Set(s, PublishStepState.Done);
+                }
+                stepList.Set(PublishStep.WaitCommit, PublishStepState.Running);
+                string wait = BusyHints.IntuneWait("commit", 65);
+                stepList.Progress(93, wait);
+                bar.Value = 93;
+                lblRunStatus.Tag = null;
+                lblRunStatus.Text = wait;
+                SetRunButtons(true, false, false, false, false, false, false);
+                ShotBusy(btnPublish, "Publishing " + what + ": " + wait, 93, progressStack);
             }
             else
             {
@@ -405,6 +449,7 @@ namespace PackVice
                 lblRunStatus.Tag = null;
                 lblRunStatus.Text = "Keep PackVice open until this is done. You can cancel at any time.";
                 SetRunButtons(true, false, false, false, false, false, false);
+                ShotBusy(btnPublish, "Publishing " + what + ": uploading 24 of 38 MB", 64, progressStack);
             }
             UiStyle.Apply(lblRunStatus, Theme);
             ShowRun(true);
@@ -510,26 +555,38 @@ namespace PackVice
                 Changed();
                 return;
             }
-            try
+            // The file can be big and on a share: it is read in the background, and the line says so meanwhile.
+            int mine = ++winRead;
+            lblFacts.Text = "Reading the package...";
+            UiStyle.Apply(lblFacts, Theme);
+            Changed();
+            Dlg.Work<IntuneWinInfo>(this, delegate
             {
                 if (!File.Exists(path)) throw new FileNotFoundException("That file is not there.");
-                IntuneWinInfo i = IntuneWinFile.Read(path);
+                return IntuneWinFile.Read(path);
+            }, delegate (IntuneWinInfo i)
+            {
+                if (mine != winRead) return;
                 info = i;
                 StringBuilder b = new StringBuilder();
                 b.Append("Setup file: " + i.SetupFile + ". Content: " + MegaBytes(i.UnencryptedContentSize) + ", " + MegaBytes(i.EncryptedSize) + " encrypted.");
                 if (i.HasMsiInfo) b.Append(" MSI product code " + i.MsiProductCode + ", version " + i.MsiProductVersion + ".");
                 lblFacts.Text = b.ToString();
                 FillFromInfo(i);
-            }
-            catch (Exception ex)
+                UiStyle.Apply(lblFacts, Theme);
+                Changed();
+            }, delegate (Exception ex)
             {
+                if (mine != winRead) return;
                 lblFacts.Tag = "warn";
                 lblFacts.Text = Dlg.Plain(ex);
                 UiStyle.Apply(lblFacts, Theme);
-            }
-            if (info != null) UiStyle.Apply(lblFacts, Theme);
-            Changed();
+                Changed();
+            });
         }
+
+        int winRead;
+        int logoRead;
 
         // Fills what is still empty from what the package says about itself.
         void FillFromInfo(IntuneWinInfo i)
@@ -587,7 +644,7 @@ namespace PackVice
                 if (full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) txtSetup.Text = full.Substring(prefix.Length);
                 else
                 {
-                    Ui.Notify(FindForm(), "The setup file has to be inside the source folder.", AppInfo.Name);
+                    ShowResult(ResultKind.Info, "The setup file has to be inside the source folder.", "");
                     return;
                 }
                 GuessFromSetup(full);
@@ -598,36 +655,38 @@ namespace PackVice
         void GuessFromSetup(string fullPath)
         {
             if (Services.GuessPackage == null) return;
-            try
+            AppPackage g = null;
+            Run("Reading " + Path.GetFileName(fullPath), delegate () { g = Services.GuessPackage(fullPath); }, delegate
             {
-                AppPackage g = Services.GuessPackage(fullPath);
                 if (g == null) return;
-                loading = true;
-                if (txtName.Text.Trim().Length == 0) txtName.Text = g.Name ?? "";
-                if (txtPublisher.Text.Trim().Length == 0) txtPublisher.Text = g.Publisher ?? "";
-                if (txtVersion.Text.Trim().Length == 0) txtVersion.Text = g.Version ?? "";
-                if (txtInstall.Text.Trim().Length == 0) txtInstall.Text = g.InstallCommand ?? "";
-                if (txtUninstall.Text.Trim().Length == 0) txtUninstall.Text = g.UninstallCommand ?? "";
-                if (g.IsMsi)
+                try
                 {
-                    if (pkg.ProductCode != null && !string.Equals(IntuneAppJson.Braced(pkg.ProductCode), IntuneAppJson.Braced(g.ProductCode), StringComparison.OrdinalIgnoreCase)) DropMsiFacts();
-                    pkg.IsMsi = true; pkg.ProductCode = g.ProductCode; pkg.UpgradeCode = g.UpgradeCode;
+                    loading = true;
+                    if (txtName.Text.Trim().Length == 0) txtName.Text = g.Name ?? "";
+                    if (txtPublisher.Text.Trim().Length == 0) txtPublisher.Text = g.Publisher ?? "";
+                    if (txtVersion.Text.Trim().Length == 0) txtVersion.Text = g.Version ?? "";
+                    if (txtInstall.Text.Trim().Length == 0) txtInstall.Text = g.InstallCommand ?? "";
+                    if (txtUninstall.Text.Trim().Length == 0) txtUninstall.Text = g.UninstallCommand ?? "";
+                    if (g.IsMsi)
+                    {
+                        if (pkg.ProductCode != null && !string.Equals(IntuneAppJson.Braced(pkg.ProductCode), IntuneAppJson.Braced(g.ProductCode), StringComparison.OrdinalIgnoreCase)) DropMsiFacts();
+                        pkg.IsMsi = true; pkg.ProductCode = g.ProductCode; pkg.UpgradeCode = g.UpgradeCode;
+                    }
+                    else DropMsiFacts();
+                    if (pkg.Detection.Count == 0)
+                        foreach (AppRule r in g.Detection) pkg.Detection.Add(r.Clone());
+                    RefreshLists();
                 }
-                else DropMsiFacts();
-                if (pkg.Detection.Count == 0)
-                    foreach (AppRule r in g.Detection) pkg.Detection.Add(r.Clone());
-                RefreshLists();
-            }
-            catch (Exception ex) { Log("Could not read the setup file: " + ex.Message); }
-            finally { loading = false; Changed(); }
+                finally { loading = false; Changed(); }
+            });
         }
 
         void MakePackage()
         {
             string src = txtSrc.Text.Trim();
             string setup = txtSetup.Text.Trim();
-            if (!Directory.Exists(src)) { Ui.Notify(FindForm(), "Choose the source folder first.", AppInfo.Name); return; }
-            if (setup.Length == 0 || !File.Exists(Path.Combine(src, setup))) { Ui.Notify(FindForm(), "Choose the setup file inside the source folder.", AppInfo.Name); return; }
+            if (src.Length == 0) { ShowResult(ResultKind.Info, "Choose the source folder first.", ""); return; }
+            if (setup.Length == 0) { ShowResult(ResultKind.Info, "Choose the setup file inside the source folder.", ""); return; }
             string outFolder = Settings.Get(PrefKeys.OutputFolder);
             // Empty setting: next to the source folder, in an Intune folder, the same as the Library page does.
             if (string.IsNullOrWhiteSpace(outFolder))
@@ -637,13 +696,17 @@ namespace PackVice
             }
             string made = null;
             Action<string> log = SafeLog;
-            Run("Making the .intunewin...", delegate ()
+            Run("Making the .intunewin", delegate ()
             {
+                // The folder can be on a share: it is looked at here, off the window thread.
+                if (!Directory.Exists(src)) throw new DirectoryNotFoundException("The source folder is not there: " + src + ". Choose the source folder first.");
+                if (!File.Exists(Path.Combine(src, setup))) throw new FileNotFoundException("The setup file is not in the source folder: " + setup + ". Choose the setup file inside the source folder.");
                 made = IntuneWin.Create(src, setup, outFolder, log);
             }, delegate
             {
                 Log("Made " + made);
                 txtWin.Text = made;
+                ShowDone("Made " + Path.GetFileName(made) + ".", "It is set as the package of this app. Check the details, then publish.", OpenFolderAction(made, "Show the file"));
                 GuessFromSetup(Path.Combine(src, setup));
             });
         }
@@ -654,14 +717,23 @@ namespace PackVice
             picLogo.Image = null;
             if (old != null) old.Dispose();
             string p = txtLogo.Text.Trim();
-            if (p.Length == 0 || !File.Exists(p)) return;
-            try
+            int mine = ++logoRead;
+            if (p.Length == 0) return;
+            // The picture can be on a share: it is read in the background.
+            Dlg.Work<Bitmap>(this, delegate
             {
+                if (!File.Exists(p)) return null;
                 using (MemoryStream ms = new MemoryStream(File.ReadAllBytes(p)))
                 using (Image im = Image.FromStream(ms))
-                    picLogo.Image = new Bitmap(im);
-            }
-            catch (Exception) { }
+                    return new Bitmap(im);
+            }, delegate (Bitmap b)
+            {
+                if (b == null) return;
+                if (mine != logoRead) { b.Dispose(); return; }
+                Image old2 = picLogo.Image;
+                picLogo.Image = b;
+                if (old2 != null) old2.Dispose();
+            }, delegate { });
         }
 
         // ---------- the model ----------
@@ -813,7 +885,7 @@ namespace PackVice
             ReturnCode c = ReturnCodeForm.Edit(FindForm(), null);
             if (c == null) return;
             foreach (ReturnCode o in pkg.ReturnCodes)
-                if (o.Code == c.Code) { Ui.Notify(FindForm(), "The return code " + c.Code + " is in the list already. Edit it instead.", AppInfo.Name); return; }
+                if (o.Code == c.Code) { ShowResult(ResultKind.Info, "The return code " + c.Code + " is in the list already. Edit it instead.", ""); return; }
             pkg.ReturnCodes.Add(c);
             RefreshLists();
             Changed();
@@ -917,7 +989,7 @@ namespace PackVice
         void TestDetection()
         {
             if (Services.DetectionScript == null) return;
-            if (pkg.Detection.Count == 0) { Ui.Notify(FindForm(), "Add a detection rule first.", AppInfo.Name); return; }
+            if (pkg.Detection.Count == 0) { ShowResult(ResultKind.Info, "Add a detection rule first.", ""); return; }
             string script;
             try { script = Services.DetectionScript(new List<AppRule>(pkg.Detection)); }
             catch (Exception ex) { Error(ex); return; }
@@ -959,7 +1031,7 @@ namespace PackVice
             }, delegate
             {
                 Log(verdict);
-                Ui.Notify(FindForm(), verdict, "Test detection");
+                ShowResult(verdict.StartsWith("Detected", StringComparison.Ordinal) ? ResultKind.Done : ResultKind.Info, verdict, "");
             });
         }
 
@@ -990,7 +1062,7 @@ namespace PackVice
 
         void PickTarget()
         {
-            if (!SignInState.SignedIn) { Ui.Notify(FindForm(), "Sign in first.", AppInfo.Name); return; }
+            if (!SignInState.SignedIn) { ShowResult(ResultKind.Info, "Sign in first.", ""); return; }
             Account acc = Account.Current;
             IntuneAppInfo a = AppPickerForm.Pick(FindForm(), mode == HandoffActions.PublishSupersede ? "The app the new one supersedes" : "The app to update", delegate
             {
@@ -1094,7 +1166,7 @@ namespace PackVice
         {
             if (publishing) return;
             string problem = Problem();
-            if (problem != null) { Ui.Notify(FindForm(), problem, AppInfo.Name); return; }
+            if (problem != null) { ShowResult(ResultKind.Info, problem, ""); return; }
             AppPackage p = Collect();
             IntuneWinInfo winfo = info;
             PublishRequest req = new PublishRequest();
@@ -1108,7 +1180,8 @@ namespace PackVice
             string what = (p.Name ?? "The app") + (p.Version != null ? " " + p.Version : "");
             lblRunTitle.Text = "Publishing " + what;
             lblRunStatus.Tag = null;
-            lblRunStatus.Text = "Keep PackVice open until this is done. You can cancel at any time.";
+            runIntro = "Keep PackVice open until this is done. You can cancel at any time.";
+            lblRunStatus.Text = runIntro;
             UiStyle.Apply(lblRunStatus, Theme);
             stepList.Setup(req.Mode, req.Assign);
             bar.Value = -1;
@@ -1125,13 +1198,42 @@ namespace PackVice
             graph.Log = SafeLog;
             IntunePublisher pub = new IntunePublisher(graph, new HttpBlobTransport(), delegate { return DateTime.UtcNow; },
                 delegate (int ms) { source.Token.WaitHandle.WaitOne(ms); });
-            pub.StepChanged = delegate (PublishStep s, PublishStepState st) { UiPost(delegate { stepList.Set(s, st); }); };
+            pub.StepChanged = delegate (PublishStep s, PublishStepState st)
+            {
+                UiPost(delegate
+                {
+                    stepList.Set(s, st);
+                    if (st == PublishStepState.Running)
+                    {
+                        waitStep = s;
+                        waitStarted = DateTime.Now;
+                        pubProgress = "";
+                        ShowWait();
+                    }
+                });
+            };
             publisher = pub;
             PublishJob job = new PublishJob(source.Token, SafeLog, delegate (int percent, string text)
             {
-                UiPost(delegate { stepList.Progress(percent, text); bar.Value = percent; });
+                UiPost(delegate
+                {
+                    if (!publishing) return;
+                    bar.Value = percent;
+                    pubPercent = percent;
+                    pubProgress = text ?? "";
+                    ShowWait();
+                });
             });
-            if (Host != null) Host.SetBusy("Publishing " + what + "...");
+            pubWhat = what;
+            cancelling = false;
+            pubPercent = -1;
+            pubProgress = "";
+            waitStep = PublishStep.Done;
+            waitClock.Interval = 1000;
+            waitClock.Tick -= WaitTick;
+            waitClock.Tick += WaitTick;
+            waitClock.Start();
+            pubWork = BeginWork("Publishing " + what, delegate { CancelPublish(); }, btnPublish, progressStack);
             Dlg.Work<PublishResult>(this, delegate { return pub.Publish(req, job); },
                 delegate (PublishResult r) { PublishDone(r, what); },
                 delegate (Exception ex) { PublishFailed(ex, req, pub); });
@@ -1141,7 +1243,35 @@ namespace PackVice
         {
             publishing = false;
             bar.Stop();
-            if (Host != null) Host.SetBusy(null);
+            waitClock.Stop();
+            waitStep = PublishStep.Done;
+            Work w = pubWork;
+            pubWork = null;
+            if (w != null) EndWork(w);
+        }
+
+        void WaitTick(object sender, EventArgs e)
+        {
+            if (publishing) ShowWait();
+        }
+
+        // What PublishWait says now: the words for a wait on Intune with the seconds, else what the step reports. It goes to
+        // the step list, to the line under the title and to the busy strip.
+        void ShowWait()
+        {
+            if (!publishing || pubWork == null || cancelling) return;
+            int secs = (int)(DateTime.Now - waitStarted).TotalSeconds;
+            string wait = waitStep == PublishStep.WaitUploadUri ? BusyHints.IntuneWait("upload", secs)
+                : waitStep == PublishStep.WaitCommit ? BusyHints.IntuneWait("commit", secs) : null;
+            string shown = wait ?? pubProgress;
+            stepList.Progress(pubPercent, shown);
+            if (wait != null)
+            {
+                lblRunStatus.Text = wait;
+                lblRunStatus.Tag = null;
+            }
+            else if (lblRunStatus.Text != runIntro) lblRunStatus.Text = runIntro;
+            SetWork(pubWork, "Publishing " + pubWhat + (shown.Length > 0 ? ": " + shown : ""), pubPercent);
         }
 
         void PublishDone(PublishResult r, string what)
@@ -1155,6 +1285,9 @@ namespace PackVice
             UiStyle.Apply(lblRunStatus, Theme);
             SetRunButtons(false, true, true, true, false, false, false);
             if (Host != null) Host.Note(what + " is in Intune.");
+            ShowDone(what + " is in Intune.", "The app id is " + r.AppId + ". Intune can take a few minutes to show the new content to devices.",
+                new ResultAction("Open in Intune", Glyph.Cloud, delegate { SignInState.OpenLink(IntuneApps.OpenInIntuneUrl(r.AppId)); }),
+                new ResultAction("Save to library", Glyph.Library, delegate { SaveToLibrary(); }));
             Log("Published " + what + " (" + r.AppId + ").");
         }
 
@@ -1181,6 +1314,8 @@ namespace PackVice
             btnRetry.Text = appId != null ? "Delete it and try again" : "Try again";
             SetRunButtons(false, false, false, false, true, appId != null, true);
             Log("Publish stopped: " + message);
+            if (cancelled) ShowResult(ResultKind.Info, BusyHints.Cancelled("Publishing " + pubWhat), message + extra);
+            else ShowResult(ResultKind.Failed, BusyHints.Failed("Publishing " + pubWhat), (message + extra).Trim());
         }
 
         void CancelPublish()
@@ -1188,7 +1323,9 @@ namespace PackVice
             if (cts != null && publishing)
             {
                 cts.Cancel();
+                cancelling = true;
                 lblRunStatus.Text = "Cancelling after the current step...";
+                if (pubWork != null) SetWork(pubWork, "Cancelling the publish after the current step...", pubPercent);
                 btnCancel.Enabled = false;
             }
         }

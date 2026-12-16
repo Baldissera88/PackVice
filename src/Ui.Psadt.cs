@@ -168,17 +168,23 @@ namespace PackVice
         void SetInstaller(string path)
         {
             AppPackage p = null;
-            try { if (Services.GuessPackage != null) p = Services.GuessPackage(path); }
-            catch (Exception ex) { Log("Could not read the installer: " + ex.Message); }
-            if (p == null)
+            // The installer can be big and on a share: it is read off the window thread.
+            Run("Reading " + Path.GetFileName(path), delegate ()
             {
-                p = new AppPackage();
-                p.Name = Path.GetFileNameWithoutExtension(path);
-                p.IsMsi = path.EndsWith(".msi", StringComparison.OrdinalIgnoreCase);
-            }
-            p.SourceFolder = Path.GetDirectoryName(path);
-            p.SetupFile = Path.GetFileName(path);
-            FillFrom(p);
+                try { if (Services.GuessPackage != null) p = Services.GuessPackage(path); }
+                catch (Exception ex) { SafeLog("Could not read the installer: " + ex.Message); }
+            }, delegate
+            {
+                if (p == null)
+                {
+                    p = new AppPackage();
+                    p.Name = Path.GetFileNameWithoutExtension(path);
+                    p.IsMsi = path.EndsWith(".msi", StringComparison.OrdinalIgnoreCase);
+                }
+                p.SourceFolder = Path.GetDirectoryName(path);
+                p.SetupFile = Path.GetFileName(path);
+                FillFrom(p);
+            });
         }
 
         void BrowseTransform()
@@ -338,8 +344,9 @@ namespace PackVice
             PsadtRelease rel = null;
             Run("Looking up the newest PSADT release", delegate (IJob j) { rel = PsadtToolkit.Latest(Services.Http, j.Cancel); }, delegate ()
             {
-                if (!rel.Usable) { toolkitStatus.Text = rel.Problem; Log(rel.Problem); return; }
+                if (!rel.Usable) { toolkitStatus.Text = rel.Problem; Log(rel.Problem); ShowResult(ResultKind.Failed, "No usable PSADT release was found.", rel.Problem); return; }
                 toolkitStatus.Text = "Newest release: PSADT " + rel.Version + ", " + rel.AssetName + (rel.Sha256 != null ? ", with a published SHA256 hash." : ", without a published hash.");
+                ShowDone("The newest PSADT release is " + rel.Version + ".", toolkitStatus.Text, new ResultAction("Download it", Glyph.Download, delegate { DownloadNow(false); }));
             });
         }
 
@@ -363,6 +370,7 @@ namespace PackVice
                 Log(tr.Message);
                 if (tr.Message == null || tr.Message.IndexOf("already", StringComparison.Ordinal) < 0) Usage.Count(UsageCounters.PsadtDownload);
                 ShowToolkitStatus();
+                ShowDone(tr.Message ?? "The PSADT toolkit is downloaded.", toolkitStatus.Text);
             });
         }
 
@@ -406,9 +414,9 @@ namespace PackVice
                 doneText.Text = download
                     ? "The package is ready in " + builtFolder + "."
                     : "The script and the Files folder are ready in " + builtFolder + ". Copy the PSADT v4 template into it before you use it, as the README says.";
-                doneText.Visible = true;
                 doneRow.Visible = true;
                 ShowToolkitStatus();
+                ShowDone(download ? "The PSADT package is ready." : "The PSADT script and the Files folder are ready.", doneText.Text, OpenFolderAction(builtFolder, "Open folder"), new ResultAction("Test in Sandbox", Glyph.Sandbox, delegate { HandOver(PageIds.Sandbox, HandoffActions.Test); }));
             });
         }
 
@@ -458,6 +466,9 @@ namespace PackVice
             closeApps.Text = "notes";
             output.Text = @"C:\Packages\PSADT\Example Software Example Notes 4.2.0";
             toolkitStatus.Text = "Toolkit: PSADT 4.1.8 is downloaded.";
+            if (r != null && r.Select == "busy") ShotBusy(create, "Creating the PSADT package", -1);
+            else if (r != null && r.Select == "done")
+                ShowDone("The PSADT package is ready.", "The package is ready in C:\\Packages\\PSADT\\Example Software Example Notes 4.2.0.", new ResultAction("Open folder", Glyph.Folder, null), new ResultAction("Test in Sandbox", Glyph.Sandbox, null));
         }
     }
 }

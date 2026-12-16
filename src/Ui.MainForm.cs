@@ -155,6 +155,7 @@ namespace PackVice
         public void SetBusy(string text, int percent, Action cancel)
         {
             if (InvokeRequired) { try { BeginInvoke(new Action<string, int, Action>(SetBusy), text, percent, cancel); } catch (Exception) { } return; }
+            if (IsShot) busy.Immediate = true;
             busy.Set(text, percent, cancel);
             if (IsShot && text != null) busy.ShotStarted(72);
             Cursor = text == null ? Cursors.Default : Cursors.AppStarting;

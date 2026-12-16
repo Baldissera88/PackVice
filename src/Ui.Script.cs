@@ -74,6 +74,8 @@ namespace PackVice
             company.Text = "Example Software";
             description.Text = "Sets the example options";
             output.Text = @"C:\Packages\Scripts\Set-Example.exe";
+            if (r != null && r.Select == "busy") ShotBusy(HeadButton("Build EXE"), "Compiling Set-Example.exe", -1);
+            else if (r != null && r.Select == "done") ShowDone("Built Set-Example.exe.", "Sign it on the Sign page if AppLocker or WDAC is in use.", new ResultAction("Open folder", Glyph.Folder, null), new ResultAction("Sign it", Glyph.Shield, null));
         }
 
         void Defaults()
@@ -112,6 +114,7 @@ namespace PackVice
             Run("Compiling " + Path.GetFileName(o.OutputPath), delegate () { ScriptCompiler.Compile(o, SafeLog); }, delegate ()
             {
                 Log("Built " + o.OutputPath + ". Sign it on the Sign page if AppLocker or WDAC is in use.");
+                ShowDone("Built " + Path.GetFileName(o.OutputPath) + ".", "Sign it on the Sign page if AppLocker or WDAC is in use.", OpenFolderAction(o.OutputPath, "Open folder"), new ResultAction("Sign it", Glyph.Shield, delegate { Go(PageIds.Sign, Handoff.ForPath(o.OutputPath)); }));
             });
         }
 

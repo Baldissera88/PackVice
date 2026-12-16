@@ -33,7 +33,7 @@ namespace PackVice
         public MsiEditorPage()
         {
             Body.AutoScroll = false;
-            saveButton = Parts.Head("Save", Glyph.Save, delegate { if (db != null) Save(originalPath); });
+            saveButton = Parts.Head("Save", Glyph.Save, delegate { if (db != null) SaveAsync(originalPath, null); });
             checksButton = Parts.Side("Run checks", Glyph.Check, delegate { RunChecks(); });
             compareButton = Parts.Side("Compare with...", Glyph.Merge, delegate { CompareWith(); });
             AddHeadButton(saveButton);
@@ -178,7 +178,7 @@ namespace PackVice
             l.Add(new PageCommand("Open an MSI", "Choose an MSI or MST to edit", delegate { OpenDialog(); }));
             string[] names = { "Save", "Save as MSI", "Apply MST", "Save as MST", "Run checks", "Compare with another MSI", "Add row", "Delete rows", "Edit summary information" };
             Action[] runs = {
-                delegate { Save(originalPath); }, delegate { SaveAs(); }, delegate { ApplyMst(); }, delegate { SaveMst(); },
+                delegate { SaveAsync(originalPath, null); }, delegate { SaveAs(); }, delegate { ApplyMst(); }, delegate { SaveMst(); },
                 delegate { RunChecks(); }, delegate { CompareWith(); }, delegate { AddRow(); }, delegate { DeleteRows(); }, delegate { EditSummary(); } };
             for (int i = 0; i < names.Length; i++)
             {
@@ -190,34 +190,35 @@ namespace PackVice
         }
 
         // The saved file is what the checks and the comparison read, so changes that are not saved are offered first.
-        bool SavedForRead()
+        void SavedForRead(Action next)
         {
-            if (db == null) return false;
-            if (!dirty) return true;
+            if (db == null) return;
+            if (!dirty) { next(); return; }
             DialogResult r = MessageBox.Show(FindForm(), "Save the changes to " + Path.GetFileName(originalPath) + " first, so the result includes them?\r\n\r\nChoose No to use the saved file as it is.",
                 AppInfo.Name, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
-            if (r == DialogResult.Cancel) return false;
-            if (r == DialogResult.Yes) return Save(originalPath);
-            return true;
+            if (r == DialogResult.Cancel) return;
+            if (r == DialogResult.Yes) { SaveAsync(originalPath, delegate (bool ok) { if (ok) next(); }); return; }
+            next();
         }
 
         void RunChecks()
         {
-            if (!SavedForRead()) return;
-            Go(PageIds.MsiCompare, Handoff.ForPaths(HandoffActions.Check, new string[] { originalPath }));
+            SavedForRead(delegate { Go(PageIds.MsiCompare, Handoff.ForPaths(HandoffActions.Check, new string[] { originalPath })); });
         }
 
         void CompareWith()
         {
-            if (!SavedForRead()) return;
-            using (OpenFileDialog d = new OpenFileDialog())
+            SavedForRead(delegate
             {
-                d.Title = "Choose the MSI to compare " + Path.GetFileName(originalPath) + " with";
-                d.Filter = "Windows Installer (*.msi)|*.msi";
-                d.InitialDirectory = Path.GetDirectoryName(originalPath);
-                if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
-                Go(PageIds.MsiCompare, Handoff.ForPaths(HandoffActions.Compare, new string[] { originalPath, d.FileName }));
-            }
+                using (OpenFileDialog d = new OpenFileDialog())
+                {
+                    d.Title = "Choose the MSI to compare " + Path.GetFileName(originalPath) + " with";
+                    d.Filter = "Windows Installer (*.msi)|*.msi";
+                    d.InitialDirectory = Path.GetDirectoryName(originalPath);
+                    if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
+                    Go(PageIds.MsiCompare, Handoff.ForPaths(HandoffActions.Compare, new string[] { originalPath, d.FileName }));
+                }
+            });
         }
 
         // Made-up table for screenshots. There is no database behind it.
@@ -253,18 +254,19 @@ namespace PackVice
                 if (p.EndsWith(".mst", StringComparison.OrdinalIgnoreCase))
                 {
                     string mst = p;
+                    string msi;
                     using (OpenFileDialog d = new OpenFileDialog())
                     {
                         d.Title = "Choose the MSI that " + Path.GetFileName(mst) + " is for";
                         d.Filter = "Windows Installer (*.msi)|*.msi";
                         d.InitialDirectory = Path.GetDirectoryName(mst);
                         if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
-                        if (!OpenMsi(d.FileName)) return;
+                        msi = d.FileName;
                     }
-                    Apply(mst);
+                    OpenMsi(msi, delegate (bool ok) { if (ok) Apply(mst); });
                     return;
                 }
-                OpenMsi(p);
+                OpenMsi(p, null);
             }
             catch (Exception ex) { Error(ex); }
         }
@@ -278,23 +280,34 @@ namespace PackVice
             }
         }
 
-        bool OpenMsi(string p)
+        // Copies the MSI to a work folder and opens it there. The copy can be large and on a share, so it runs off the window
+        // thread. after gets true when the MSI is open.
+        void OpenMsi(string p, Action<bool> after)
         {
-            if (!ConfirmLeave()) return false;
+            if (!ConfirmLeave()) { if (after != null) after(false); return; }
             CloseDb();
             string work = Path.Combine(Path.GetTempPath(), "PackVice", "edit-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(work);
-            workPath = Path.Combine(work, Path.GetFileName(p));
-            File.Copy(p, workPath, true);
-            File.SetAttributes(workPath, FileAttributes.Normal);
-            db = MsiDatabase.Open(workPath, MsiNative.MSIDBOPEN_TRANSACT);
-            originalPath = Path.GetFullPath(p);
-            applied.Clear();
-            dirty = false;
-            ReloadTables("Property");
-            Log("Opened " + p);
-            UpdateUi();
-            return true;
+            string target = Path.Combine(work, Path.GetFileName(p));
+            MsiDatabase opened = null;
+            Run("Opening " + Path.GetFileName(p), delegate ()
+            {
+                Directory.CreateDirectory(work);
+                File.Copy(p, target, true);
+                File.SetAttributes(target, FileAttributes.Normal);
+                opened = MsiDatabase.Open(target, MsiNative.MSIDBOPEN_TRANSACT);
+            }, delegate
+            {
+                workPath = target;
+                db = opened;
+                originalPath = Path.GetFullPath(p);
+                applied.Clear();
+                dirty = false;
+                ReloadTables("Property");
+                Log("Opened " + p);
+                UpdateUi();
+                ShowDone("Opened " + Path.GetFileName(p) + ".", "Choose a table in the list to see and change its rows. Your changes go to a copy until you save.");
+                if (after != null) after(true);
+            });
         }
 
         void CloseDb()
@@ -334,6 +347,8 @@ namespace PackVice
 
         void LoadTable(string name)
         {
+            // While a save has the database closed, the table list cannot be read.
+            if (db == null) return;
             try
             {
                 table = db.LoadTable(name);
@@ -364,7 +379,6 @@ namespace PackVice
             }
             loading = false;
             ApplyFilter();
-            Host.SetBusy(null);
         }
 
         void ApplyFilter()
@@ -503,15 +517,61 @@ namespace PackVice
             using (OpenFileDialog d = new OpenFileDialog())
             {
                 if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
+                MsiDatabase target = db;
+                MsiTable tbl = table;
+                string file = d.FileName;
+                Run("Importing " + Path.GetFileName(file), delegate () { target.ImportBinary(tbl, row, col, file); }, delegate
+                {
+                    dirty = true;
+                    LoadTable(tbl.Name);
+                    UpdateUi();
+                    ShowDone("Imported " + Path.GetFileName(file) + " into the cell.", "");
+                });
+            }
+        }
+
+        // Saves off the window thread: the copy back can be large, and on a share. after gets true when it is saved.
+        void SaveAsync(string target, Action<bool> after)
+        {
+            if (db == null) { if (after != null) after(false); return; }
+            string work = workPath;
+            MsiDatabase current = db;
+            MsiDatabase reopened = null;
+            Exception failure = null;
+            // The database is closed while the file is copied, and opened again after.
+            db = null;
+            Run("Saving " + Path.GetFileName(target), delegate ()
+            {
                 try
                 {
-                    db.ImportBinary(table, row, col, d.FileName);
-                    dirty = true;
-                    LoadTable(table.Name);
-                    UpdateUi();
+                    current.Commit();
+                    current.Dispose();
+                    File.Copy(work, target, true);
                 }
-                catch (Exception ex) { Error(ex); }
-            }
+                catch (Exception ex) { failure = ex; }
+                try { reopened = MsiDatabase.Open(work, MsiNative.MSIDBOPEN_TRANSACT); }
+                catch (Exception ex2) { if (failure == null) failure = ex2; }
+            }, delegate
+            {
+                db = reopened;
+                if (failure != null)
+                {
+                    Error(failure);
+                    UpdateUi();
+                    if (after != null) after(false);
+                    return;
+                }
+                if (!string.Equals(Path.GetFullPath(target), originalPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    originalPath = Path.GetFullPath(target);
+                    applied.Clear();
+                }
+                dirty = false;
+                Log("Saved " + target);
+                UpdateUi();
+                ShowDone("Saved " + Path.GetFileName(target) + ".", "", OpenFolderAction(target, "Show the file"), new ResultAction("Run checks", Glyph.Check, delegate { RunChecks(); }));
+                if (after != null) after(true);
+            });
         }
 
         bool Save(string target)
@@ -548,7 +608,7 @@ namespace PackVice
                 d.Filter = "Windows Installer (*.msi)|*.msi";
                 d.FileName = Path.GetFileNameWithoutExtension(originalPath) + "-custom.msi";
                 d.InitialDirectory = Path.GetDirectoryName(originalPath);
-                if (d.ShowDialog(FindForm()) == DialogResult.OK && Save(d.FileName)) { }
+                if (d.ShowDialog(FindForm()) == DialogResult.OK) SaveAsync(d.FileName, null);
             }
         }
 
@@ -564,16 +624,16 @@ namespace PackVice
 
         void Apply(string mst)
         {
-            try
+            MsiDatabase target = db;
+            Run("Applying " + Path.GetFileName(mst), delegate () { target.ApplyTransform(mst); }, delegate
             {
-                db.ApplyTransform(mst);
                 applied.Add(mst);
                 dirty = true;
                 ReloadTables(table == null ? null : table.Name);
                 Log("Applied " + mst + ". Save as MST to write a transform that includes it and your edits.");
                 UpdateUi();
-            }
-            catch (Exception ex) { Error(ex); }
+                ShowDone("Applied " + Path.GetFileName(mst) + ".", "Save as MST to write a transform that includes it and your edits.");
+            });
         }
 
         void SaveMst()
@@ -584,15 +644,21 @@ namespace PackVice
                 d.InitialDirectory = Path.GetDirectoryName(originalPath);
                 d.FileName = applied.Count > 0 ? Path.GetFileName(applied[applied.Count - 1]) : Path.GetFileNameWithoutExtension(originalPath) + ".mst";
                 if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
-                try
+                string mstFile = d.FileName;
+                string msiFile = originalPath;
+                MsiDatabase source = db;
+                Run("Saving " + Path.GetFileName(mstFile), delegate ()
                 {
-                    db.Commit();
-                    using (MsiDatabase reference = MsiDatabase.Open(originalPath, MsiNative.MSIDBOPEN_READONLY))
-                        db.GenerateTransform(reference, d.FileName);
-                    Log("Saved transform " + d.FileName + ". It holds every difference from " + Path.GetFileName(originalPath) + ".");
-                    Log("Install with: msiexec /i \"" + Path.GetFileName(originalPath) + "\" TRANSFORMS=\"" + Path.GetFileName(d.FileName) + "\" /qn");
-                }
-                catch (Exception ex) { Error(ex); }
+                    source.Commit();
+                    using (MsiDatabase reference = MsiDatabase.Open(msiFile, MsiNative.MSIDBOPEN_READONLY))
+                        source.GenerateTransform(reference, mstFile);
+                }, delegate
+                {
+                    Log("Saved transform " + mstFile + ". It holds every difference from " + Path.GetFileName(msiFile) + ".");
+                    string line = "msiexec /i \"" + Path.GetFileName(msiFile) + "\" TRANSFORMS=\"" + Path.GetFileName(mstFile) + "\" /qn";
+                    Log("Install with: " + line);
+                    ShowDone("Saved the transform " + Path.GetFileName(mstFile) + ".", "It holds every difference from " + Path.GetFileName(msiFile) + ". Install with: " + line, OpenFolderAction(mstFile, "Show the file"), new ResultAction("Copy the command", Glyph.Copy, delegate { Menus.Copy(line); }));
+                });
             }
         }
 
@@ -624,8 +690,13 @@ namespace PackVice
             {
                 d.Description = "Export " + table.Name + " as an .idt file";
                 if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
-                try { db.ExportIdt(table.Name, d.SelectedPath, table.Name + ".idt"); Log("Exported " + Path.Combine(d.SelectedPath, table.Name + ".idt")); }
-                catch (Exception ex) { Error(ex); }
+                MsiDatabase source = db;
+                string tn = table.Name, folderPath = d.SelectedPath;
+                Run("Exporting " + tn, delegate () { source.ExportIdt(tn, folderPath, tn + ".idt"); }, delegate
+                {
+                    Log("Exported " + Path.Combine(folderPath, tn + ".idt"));
+                    ShowDone("Exported the " + tn + " table.", Path.Combine(folderPath, tn + ".idt"), OpenFolderAction(Path.Combine(folderPath, tn + ".idt"), "Show the file"));
+                });
             }
         }
 
@@ -636,15 +707,19 @@ namespace PackVice
                 d.Filter = "Table files (*.idt)|*.idt";
                 d.Multiselect = true;
                 if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
-                try
+                string[] files = d.FileNames;
+                MsiDatabase target = db;
+                Run("Importing " + files.Length + (files.Length == 1 ? " table file" : " table files"), delegate ()
                 {
-                    foreach (string f in d.FileNames) db.ImportIdt(Path.GetDirectoryName(f), Path.GetFileName(f));
+                    foreach (string f in files) target.ImportIdt(Path.GetDirectoryName(f), Path.GetFileName(f));
+                }, delegate
+                {
                     dirty = true;
-                    ReloadTables(Path.GetFileNameWithoutExtension(d.FileNames[0]));
-                    Log("Imported " + d.FileNames.Length + " table file(s)");
+                    ReloadTables(Path.GetFileNameWithoutExtension(files[0]));
+                    Log("Imported " + files.Length + " table file(s)");
                     UpdateUi();
-                }
-                catch (Exception ex) { Error(ex); }
+                    ShowDone("Imported " + files.Length + (files.Length == 1 ? " table file." : " table files."), "Save as MST or Save to keep the change.");
+                });
             }
         }
 

@@ -254,6 +254,11 @@ namespace PackVice
         readonly Label hint = new Label();
         readonly FlatButton cancel = new FlatButton("Cancel", Glyph.Close);
         readonly Timer clock = new Timer();
+        // A job that is over in a moment does not make the strip flash: it shows after a short wait.
+        readonly Timer delay = new Timer();
+        bool pending;
+        // Shows at once (screenshots).
+        public bool Immediate;
         Action onCancel;
         DateTime started;
         Theme theme = Theme.Light();
@@ -285,6 +290,8 @@ namespace PackVice
             cancel.Height = Dpi.S(26);
             cancel.Visible = false;
             cancel.Click += delegate { Action a = onCancel; if (a != null) { cancel.Enabled = false; a(); } };
+            delay.Interval = 300;
+            delay.Tick += delegate { delay.Stop(); if (pending) { pending = false; Visible = true; Tick(); PlaceItems(); Invalidate(true); } };
             clock.Interval = 400;
             clock.Tick += delegate { phase++; Tick(); Invalidate(new Rectangle(0, bar.Height, Dpi.S(24), Row)); };
             Controls.Add(text);
@@ -338,11 +345,13 @@ namespace PackVice
             {
                 bar.Running = false;
                 clock.Stop();
+                delay.Stop();
+                pending = false;
                 Visible = false;
                 onCancel = null;
                 return;
             }
-            bool wasHidden = !Visible;
+            bool wasHidden = !Visible && !pending;
             // Another job (another Cancel) starts the clock again.
             if (wasHidden) started = DateTime.Now;
             onCancel = onCancelClick;
@@ -352,7 +361,8 @@ namespace PackVice
             if (cancel.Visible != (onCancelClick != null)) cancel.Visible = onCancelClick != null;
             if (wasHidden) cancel.Enabled = true;
             bar.Running = true;
-            Visible = true;
+            if (!Visible && !Immediate) { pending = true; if (!delay.Enabled) delay.Start(); }
+            else Visible = true;
             Tick();
             PlaceItems();
             if (!clock.Enabled) clock.Start();

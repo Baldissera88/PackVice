@@ -224,6 +224,7 @@ namespace PackVice
             string password = user != null ? credPassword : null;
             List<InstalledApp> result = null;
             List<string> found = new List<string>();
+            NextBusyLabel = pc == null ? "Reading\u2026" : "Reading " + pc + "\u2026";
             Run(pc == null ? "Reading the installed apps" : "Reading the installed apps of " + pc, delegate ()
             {
                 IRegReader reg = null;
@@ -254,6 +255,8 @@ namespace PackVice
                 if (pc != null) Remember(pc);
                 Log("Read " + all.Count + " programs from " + readFrom + ".");
                 Fill();
+                if (found.Count > 0) ShowResult(ResultKind.Info, "Read " + all.Count + " programs from " + readFrom + ", with a note.", found[0]);
+                else ShowDone("Read " + all.Count + " programs from " + readFrom + ".", "Select a program in the list to see its detection rule and its silent uninstall command.");
             });
         }
 
@@ -446,14 +449,14 @@ namespace PackVice
                 if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
                 path = d.FileName;
             }
-            try
+            string sep = CultureInfo.CurrentCulture.TextInfo.ListSeparator;
+            Run("Exporting " + v.Count + " programs", delegate () { InstalledAppsReader.ExportCsv(path, v, sep); }, delegate
             {
-                InstalledAppsReader.ExportCsv(path, v, CultureInfo.CurrentCulture.TextInfo.ListSeparator);
                 Usage.Count(UsageCounters.InstalledExport);
                 Log("Exported " + v.Count + " programs to " + path);
                 if (Host != null) Host.AddRecent(path, Id);
-            }
-            catch (Exception ex) { Error(ex); }
+                ShowDone("Exported " + v.Count + " programs to " + System.IO.Path.GetFileName(path) + ".", "", new ResultAction("Open", Glyph.Open, delegate { ResultActions.Launch(path); }), OpenFolderAction(path, "Show the file"));
+            });
         }
 
         // --- commands and screenshots ---
@@ -484,6 +487,8 @@ namespace PackVice
             computer.Text = readFrom;
             Fill();
             foreach (ListViewItem it in list.Items) if (((InstalledApp)it.Tag).Name == "Example Notes") it.Selected = true;
+            if (r != null && r.Select == "busy") ShotBusy(refresh, "Reading the installed apps of PC-DEMO-01", -1);
+            else if (r != null && r.Select == "done") ShowDone("Read " + all.Count + " programs from PC-DEMO-01.", "Select a program in the list to see its detection rule and its silent uninstall command.");
         }
 
         static List<InstalledApp> DemoApps()

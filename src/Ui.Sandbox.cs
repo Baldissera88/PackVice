@@ -398,7 +398,7 @@ namespace PackVice
                 if (now != SandboxStatus.Ready || prepared == null)
                 {
                     string copy;
-                    Ui.Notify(FindForm(), SandboxCheck.Explain(now, out copy), AppInfo.Name);
+                    ShowResult(ResultKind.Info, SandboxCheck.Explain(now, out copy), "");
                     return;
                 }
                 Launch(prepared, o);
@@ -421,9 +421,14 @@ namespace PackVice
             stepCur = -1;
             stepClock.Interval = 1000;
             stepClock.Start();
-            if (Host != null) Host.SetBusy("Testing in Windows Sandbox: starting");
-            start.Enabled = false;
             watch = new SandboxWatch(r.ResultsFolder, o.TimeoutMinutes);
+            SandboxWatch mine = watch;
+            sandboxWork = BeginWork("Testing in Windows Sandbox: starting", delegate
+            {
+                // Stops waiting: the Windows Sandbox window stays and is closed by hand.
+                mine.Dispose();
+                OnUi(delegate { Stopped(); });
+            }, start, null);
             watch.Progress += delegate (SandboxLive l) { OnUi(delegate { ShowLive(l); }); };
             watch.Finished += delegate (SandboxReport rep) { OnUi(delegate { Finish(rep); }); };
             watch.Start();
@@ -456,14 +461,28 @@ namespace PackVice
                 steps.Items[stepCur].SubItems[1].Text = "Running " + BusyHints.Elapsed(secs);
             string hint = BusyHints.For("sandbox " + liveText, total);
             live.Text = liveText + " (" + BusyHints.Elapsed(total) + ")" + (hint != null ? "  " + hint : "");
-            if (Host != null) Host.SetBusy("Testing in Windows Sandbox: " + liveText);
+            if (sandboxWork != null) SetWork(sandboxWork, "Testing in Windows Sandbox: " + liveText, -1);
         }
+
+        Work sandboxWork;
 
         void StopClock()
         {
             stepClock.Stop();
             stepCur = -2;
-            if (Host != null) Host.SetBusy(null);
+            Work w = sandboxWork;
+            sandboxWork = null;
+            if (w != null) EndWork(w);
+        }
+
+        // The person cancelled the wait.
+        void Stopped()
+        {
+            if (sandboxWork == null) return;
+            StopClock();
+            live.Text = "Stopped waiting for the test. Close the Windows Sandbox window if it is still open.";
+            UpdateButtons();
+            ShowResult(ResultKind.Info, "Cancelled: the Windows Sandbox test.", "PackVice stopped waiting. Close the Windows Sandbox window yourself if it is still open.");
         }
 
         void ResetSteps(bool withUninstall)
@@ -510,15 +529,17 @@ namespace PackVice
 
         void Finish(SandboxReport rep)
         {
+            if (sandboxWork == null && report == rep) return;
             report = rep;
             StopClock();
-            start.Enabled = true;
             SandboxVerdict v = rep.Verdict(pkg != null ? pkg.ReturnCodes : null);
             ShowReport(rep, v);
             Usage.Count(v.IsPass ? UsageCounters.SandboxPassed : UsageCounters.SandboxFailed);
             string text = "Sandbox test: " + v.Headline.ToLowerInvariant() + ".";
             Log(text);
             if (Host != null) Host.Note(text);
+            string first = v.Problems.Count > 0 ? v.Problems[0] : v.Warnings.Count > 0 ? v.Warnings[0] : "";
+            ShowResult(v.Outcome == SandboxOutcome.Passed ? ResultKind.Done : v.Outcome == SandboxOutcome.PassedWithWarnings ? ResultKind.Info : ResultKind.Failed, "Sandbox test: " + v.Headline.ToLowerInvariant() + ".", first);
         }
 
         void ClearReport()
@@ -801,8 +822,7 @@ namespace PackVice
                 steps.Items[1].SubItems[1].Text = "Running";
                 steps.Items[1].SubItems[1].Text = "Running 7 s";
                 live.Text = "Checking the detection rule... (1 min 12 s)";
-                IBusyDisplay bd = Host as IBusyDisplay;
-                if (bd != null) bd.SetBusy("Testing in Windows Sandbox: checking the detection rule...", -1, null);
+                ShotBusy(start, "Testing in Windows Sandbox: checking the detection rule...", -1);
                 return;
             }
             SandboxReport rep = new SandboxReport();
