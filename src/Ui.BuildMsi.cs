@@ -41,6 +41,7 @@ namespace PackVice
         {
             buildButton = Parts.Head("Build MSI", Glyph.Build, delegate { Build(); });
             AddHeadButton(buildButton);
+            AddHeadButton(Parts.Side("Test in Sandbox", Glyph.Sandbox, delegate { TestBuilt(); }));
             AddHeadButton(Parts.Side("Load project...", Glyph.Open, delegate { LoadProject(); }));
             AddHeadButton(Parts.Side("Save project...", Glyph.Save, delegate { SaveProject(); }));
 
@@ -121,6 +122,7 @@ namespace PackVice
         {
             List<PageCommand> l = new List<PageCommand>();
             l.Add(new PageCommand("Build MSI", "Build the MSI from the form", delegate { Build(); }));
+            l.Add(new PageCommand("Test in Sandbox", "Install and uninstall the MSI you built in Windows Sandbox", delegate { TestBuilt(); }));
             l.Add(new PageCommand("Add folder contents", "Add a folder to the package", delegate { AddFolder(); }));
             l.Add(new PageCommand("Add files", "Add single files to the package", delegate { AddFiles(); }));
             l.Add(new PageCommand("Save project", "Save the form as a .pvproj file", delegate { SaveProject(); }));
@@ -538,13 +540,36 @@ namespace PackVice
             Settings.Set("Manufacturer", p.Manufacturer);
             Run("Building " + Path.GetFileName(outFile), delegate () { MsiBuilder.BuildFile(p, outFile, SafeLog); }, delegate ()
             {
+                lastBuilt = outFile;
                 Log("Built " + outFile);
                 Log("Install: msiexec /i \"" + Path.GetFileName(outFile) + "\" /qn   Uninstall: msiexec /x \"" + Path.GetFileName(outFile) + "\" /qn");
-                if (MessageBox.Show(FindForm(), "The MSI is ready.\r\n\r\n" + outFile + "\r\n\r\nOpen it in the analyzer?", AppInfo.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
-                {
-                    Go(PageIds.Analyze, Handoff.ForPath(outFile));
-                }
+                int pick = Dlg.Choose(FindForm(), AppInfo.Name, "The MSI is ready.\r\n\r\n" + outFile + "\r\n\r\nTest in Sandbox installs and uninstalls it in a clean Windows Sandbox and shows what the uninstall leaves behind.", "Test in Sandbox", "Analyze", "Close");
+                if (pick == 0) TestBuilt();
+                else if (pick == 1) Go(PageIds.Analyze, Handoff.ForPath(outFile));
             });
+        }
+
+        string lastBuilt;
+
+        // Hands the MSI built last (or the MSI in Output) to Test in Sandbox. A fix for the uninstall comes back here.
+        void TestBuilt()
+        {
+            string msi = lastBuilt;
+            if (string.IsNullOrEmpty(msi) || !File.Exists(msi)) msi = output.Text.Trim().Trim('"');
+            if (string.IsNullOrEmpty(msi) || !File.Exists(msi))
+            {
+                Ui.Notify(FindForm(), "Build the MSI first. Test in Sandbox then installs and uninstalls it in a clean Windows Sandbox.", AppInfo.Name);
+                return;
+            }
+            AppPackage pkg = Services.GuessPackage != null ? Services.GuessPackage(msi) : null;
+            if (pkg == null)
+            {
+                pkg = new AppPackage();
+                pkg.SourceFolder = Path.GetDirectoryName(Path.GetFullPath(msi));
+                pkg.SetupFile = Path.GetFileName(msi);
+                pkg.InstallCommand = "msiexec /i \"" + pkg.SetupFile + "\" /qn /norestart";
+            }
+            if (!Go(PageIds.Sandbox, Handoff.ForPackage(HandoffActions.Test, pkg))) Log("Test in Sandbox is not available in this build.");
         }
 
         void SaveProject()
