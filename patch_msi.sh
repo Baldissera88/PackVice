@@ -1,10 +1,14 @@
 #!/bin/sh
-# Gives the install folder, the file and the shortcut their long names (wixl writes short names only).
+# wixl writes 8.3 names only. This adds the long names to the Directory, File and Shortcut tables,
+# and adds what wixl leaves out of PackVice.wxs: closing a running PackVice before an upgrade.
 set -e
 msi="$1"
+[ -f "$msi" ] || { echo "Usage: $0 <PackVice.msi>" >&2; exit 2; }
+msi="$(cd "$(dirname "$msi")" && pwd)/$(basename "$msi")"
 work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
 cd "$work"
-for t in Directory File Shortcut; do msiinfo export "$msi" $t > $t.idt; done
+for t in Directory File Shortcut CustomAction InstallExecuteSequence Property; do msiinfo export "$msi" $t > $t.idt; done
 python3 - <<'PY'
 def patch(name, fn):
     lines = open(name + '.idt', newline='').read().split('\r\n')
@@ -23,6 +27,46 @@ def s(c):
         c[4] = '[#PackViceExe]'
     return '\t'.join(c)
 patch('Directory', d); patch('File', f); patch('Shortcut', s)
+
+# wixl leaves out the ClosePackVice action from PackVice.wxs and ignores MajorUpgrade Schedule.
+# Add the action (34 exe in a directory + 64 ignore exit code + 1024 deferred + 2048 no impersonation),
+# and run it right after InstallInitialize, before the files are installed. The old version is removed after
+# InstallFinalize: Windows Installer allows no action between InstallInitialize and RemoveExistingProducts (error 2613).
+# taskkill.exe is named by its full path in the 64-bit system folder, in quotes, so no search order decides what runs
+# as SYSTEM. A row wixl wrote itself is replaced, so the command is always this one.
+close = ['ClosePackVice', '3170', 'SystemFolder', '"[System64Folder]taskkill.exe" /F /IM PackVice.exe', '']
+found = []
+def a(c):
+    if c[0] != 'ClosePackVice': return '\t'.join(c)
+    found.append(1)
+    return '\t'.join(close)
+patch('CustomAction', a)
+if not found:
+    with open('CustomAction.idt', 'a', newline='') as fh:
+        fh.write('\t'.join(close) + '\r\n')
+# Not in a repair (REINSTALL): a repair is the one run a standard user can start, and nothing as SYSTEM should open
+# a console window then.
+seq = {'ClosePackVice': '1501', 'RemoveExistingProducts': '6700'}
+# Nor when PackVice's own update runs the MSI (QUIETCLOSE=1): its helper has closed PackVice already, and the
+# update shows no window but the helper's.
+cond = {'ClosePackVice': 'NOT REINSTALL AND NOT QUIETCLOSE'}
+placed = []
+def q(c):
+    if c[0] in seq: c[2] = seq[c[0]]
+    if c[0] in cond: c[1] = cond[c[0]]
+    placed.append(c[0])
+    return '\t'.join(c)
+patch('InstallExecuteSequence', q)
+if 'ClosePackVice' not in placed:
+    with open('InstallExecuteSequence.idt', 'a', newline='') as fh:
+        fh.write('\t'.join(['ClosePackVice', cond['ClosePackVice'], seq['ClosePackVice']]) + '\r\n')
+# QUIETCLOSE may be passed on the command line to the elevated part of the install.
+def sec(c):
+    if c[0] == 'SecureCustomProperties' and 'QUIETCLOSE' not in c[1].split(';'): c[1] = c[1] + ';QUIETCLOSE'
+    return '\t'.join(c)
+patch('Property', sec)
 PY
-msibuild "$msi" -i Directory.idt File.idt Shortcut.idt
-rm -rf "$work"
+msibuild "$msi" -i Directory.idt File.idt Shortcut.idt CustomAction.idt InstallExecuteSequence.idt Property.idt
+# Stop when the MSI does not hold the command and the condition: a release must never go out with another one.
+msiinfo export "$msi" CustomAction | grep -qF '"[System64Folder]taskkill.exe" /F /IM PackVice.exe' || { echo "ClosePackVice is not in $msi." >&2; exit 1; }
+msiinfo export "$msi" InstallExecuteSequence | grep -q '^ClosePackVice.NOT REINSTALL AND NOT QUIETCLOSE.1501' || { echo "ClosePackVice has no condition in $msi." >&2; exit 1; }

@@ -6,7 +6,8 @@ All versions of PackVice, newest first.
 
 | Version | Highlights | Upgrade |
 |---|---|---|
-| **3.1.0** (latest) | The Start page shows the installed version and whether an update is out, and PackVice checks for one every time it opens | Run the 3.1.0 MSI. It replaces any earlier version |
+| **3.1.1** (latest) | Installing the MSI while PackVice is open closes PackVice first, so the new version is in place at once | Run the 3.1.1 MSI. It replaces any earlier version |
+| 3.1.0 | The Start page shows the installed version and whether an update is out, and PackVice checks for one every time it opens | |
 | 3.0.7 | The MSI editor can edit cells again, by typing or with a double-click, and its dialogs and menu fit and follow the theme | |
 | 3.0.6 | Installers run again on a double-click: PackVice no longer offers itself as the program for .msi files, and gives .msi and .exe files back to Windows if they open in PackVice | |
 | 3.0.5 | Test in Sandbox can wait after the install, so you look around and uninstall with a button, or not uninstall at all | |
@@ -18,6 +19,20 @@ All versions of PackVice, newest first.
 | 0.0.2 | First public preview: Analyze, MSI editor with MST transforms, Build MSI, Script to EXE / MSI, EXE version and icon, Intune package, Sign | |
 
 ![PackVice Home in the Vice theme](docs/images/home.png)
+
+## PackVice 3.1.1
+
+17 December 2026.
+
+| | |
+|---|---|
+| Product code | `{A8D9DF3A-C4E8-49CA-AA69-366A64DCF277}` |
+| Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (unchanged) |
+| Files | `PackVice.msi`, `PackVice.exe`, `SHA256SUMS.txt` |
+
+### Fixed in 3.1.1
+
+- **Installing the MSI did not close an open PackVice.** When you ran `PackVice.msi` (from the download, Intune or Configuration Manager) while PackVice was open, the old PackVice kept running, and Windows replaced `PackVice.exe` only at the next restart. The installer now closes every running PackVice first, also one started as administrator, then installs, like TrackVice, PolicyVice, NotifyVice and PxeVice. Save your work before you run the MSI by hand. A repair does not close it, and PackVice's own update closes PackVice itself first, as before, so nothing is lost there.
 
 ## PackVice 3.1.0
 
@@ -276,13 +291,14 @@ PackVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs o
 
 | Package | How to upgrade from an earlier version |
 |---|---|
-| PackVice.msi | Run the 3.1.0 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build in place, with no uninstall needed |
+| PackVice.msi | Run the 3.1.1 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build in place, with no uninstall needed |
 | PackVice.exe (portable) | Use the new PackVice.exe. Your settings stay |
 
 | MSI setting | Value |
 |---|---|
 | Install command | `msiexec /i PackVice.msi /qn` |
-| Uninstall command | `msiexec /x {DB69E59C-C212-4C85-9AD8-D691DA96EA2E} /qn` |
+| Uninstall command | `msiexec /x {A8D9DF3A-C4E8-49CA-AA69-366A64DCF277} /qn` |
+| Product code (3.1.1) | `{A8D9DF3A-C4E8-49CA-AA69-366A64DCF277}` |
 | Product code (3.1.0) | `{DB69E59C-C212-4C85-9AD8-D691DA96EA2E}` |
 | Product code (3.0.7) | `{DB104446-E7E8-4339-9C38-97E111CA1648}` |
 | Product code (3.0.6) | `{1BBB2753-9E2F-4FED-8AF1-E4F175110926}` |
@@ -295,4 +311,4 @@ PackVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs o
 | Product code (0.0.2) | `{BD186A9A-6FF3-45B9-8012-CDE80918EB50}` |
 | Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (the same for every version) |
 
-In Intune or Configuration Manager, add 3.1.0 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.
+In Intune or Configuration Manager, add 3.1.1 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.
