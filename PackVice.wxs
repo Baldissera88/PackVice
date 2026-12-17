@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="1B62CAB6-6E2F-4A99-91EA-A2FBC6C1A1AD" Name="PackVice" Language="1033"
-           Version="3.0.5" Manufacturer="Daniel L. Baldissera"
+  <Product Id="1BBB2753-9E2F-4FED-8AF1-E4F175110926" Name="PackVice" Language="1033"
+           Version="3.0.6" Manufacturer="Daniel L. Baldissera"
            UpgradeCode="7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64"
              Description="PackVice - MSI, MST, EXE and Intune packaging tool" />
@@ -23,7 +23,7 @@
       <Directory Id="ProgramFiles64Folder">
         <Directory Id="INSTALLDIR" Name="PackVice">
           <Component Id="PackViceExe" Guid="2B7B0E6C-4A64-4C0B-8D8E-3B0C2F5D7A11" Win64="yes">
-            <File Id="PackViceExe" Source="PackVice.exe" KeyPath="yes" DefaultVersion="3.0.5.0">
+            <File Id="PackViceExe" Source="PackVice.exe" KeyPath="yes" DefaultVersion="3.0.6.0">
               <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="PackVice"
                         WorkingDirectory="INSTALLDIR" Icon="PackVice.ico" Advertise="yes" />
             </File>
@@ -39,10 +39,18 @@
             <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\PackVice.Project\shell\open\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; &quot;%1&quot;" Type="string" />
             <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\.pvproj" Value="PackVice.Project" Type="string" />
             <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\.pvapp" Value="PackVice.Package" Type="string" />
-            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\.msi\OpenWithProgids" Name="PackVice.Package" Value="" Type="string" />
-            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\.mst\OpenWithProgids" Name="PackVice.Package" Value="" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice" Name="MUIVerb" Value="Open in PackVice" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; &quot;%1&quot;" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.mst\shell\PackVice" Name="MUIVerb" Value="Open in PackVice" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.mst\shell\PackVice" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.mst\shell\PackVice\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; &quot;%1&quot;" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice" Name="MUIVerb" Value="Analyze in PackVice" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; &quot;%1&quot;" Type="string" />
             <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\.intunewin\OpenWithProgids" Name="PackVice.Package" Value="" Type="string" />
-            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\PackVice.Package" Value="Open in PackVice" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\PackVice.Package" Value="PackVice package" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\PackVice.Package\DefaultIcon" Value="[INSTALLDIR]PackViceProject.ico" Type="string" />
             <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\PackVice.Package\shell\open\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; &quot;%1&quot;" Type="string" />
           </Component>
         </Directory>

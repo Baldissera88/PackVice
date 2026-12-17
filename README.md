@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 3.0.5" src="https://img.shields.io/badge/version-3.0.5-005fb8">
+  <img alt="Version 3.0.6" src="https://img.shields.io/badge/version-3.0.6-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -41,7 +41,7 @@ Get the latest version from [Releases](../../releases/latest). Pick the package 
 
 | Package | Use it when |
 |---|---|
-| `PackVice.msi` | You install on one or many PCs, with Intune or Configuration Manager. Installs per machine into `C:\Program Files\PackVice`, adds a Start menu shortcut and an icon for `.pvproj` files, and makes `.pvproj` and `.pvapp` files open with PackVice. `.msi`, `.mst` and `.intunewin` files get an *Open in PackVice* entry in *Open with* |
+| `PackVice.msi` | You install on one or many PCs, with Intune or Configuration Manager. Installs per machine into `C:\Program Files\PackVice`, adds a Start menu shortcut and an icon for `.pvproj` files, and makes `.pvproj` and `.pvapp` files open with PackVice. `.msi` and `.mst` files get **Open in PackVice** and `.exe` files **Analyze in PackVice** in the right-click menu, and `.intunewin` files get PackVice in *Open with*. PackVice never becomes the program that opens installers |
 | `PackVice.exe` | You want a portable tool on a USB stick or a share. No install needed |
 | `SHA256SUMS.txt` | Checksums of the exe and the MSI, to check a download |
 
@@ -168,8 +168,8 @@ The account also needs an Intune role that can create and assign apps, such as I
 | Setting | Value |
 |---|---|
 | Install command | `msiexec /i PackVice.msi /qn` |
-| Uninstall command | `msiexec /x {1B62CAB6-6E2F-4A99-91EA-A2FBC6C1A1AD} /qn` |
-| Detection | MSI product code `{1B62CAB6-6E2F-4A99-91EA-A2FBC6C1A1AD}` (version 3.0.5) |
+| Uninstall command | `msiexec /x {1BBB2753-9E2F-4FED-8AF1-E4F175110926} /qn` |
+| Detection | MSI product code `{1BBB2753-9E2F-4FED-8AF1-E4F175110926}` (version 3.0.6) |
 | Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (the same for every version) |
 
 Each new version has a new product code, listed in the [changelog](CHANGELOG.md) and in the release notes. To deploy a new version with Intune or Configuration Manager, add it as a new app that supersedes the earlier one and detects the new product code.

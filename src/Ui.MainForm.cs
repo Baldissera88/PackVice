@@ -95,6 +95,7 @@ namespace PackVice
                 else if (this.options.Check != null) ShowPage(PageIds.MsiCompare, null, true, Handoff.ForPaths(HandoffActions.Check, new string[] { this.options.Check }));
                 else if (this.options.Paths.Length > 0) OpenPath(this.options.Paths[0]);
                 CheckUpgraded();
+                CheckFileTypes();
                 StartUpdateCheck();
                 if (active != null && active.Id == PageIds.Home) active.RefreshPage();
                 BeginInvoke((MethodInvoker)delegate { FirstRun(); });
@@ -134,6 +135,24 @@ namespace PackVice
 
         // A screenshot run (--shot): pages show made-up data and nothing is saved or read from the network.
         public bool IsShot { get { return options.Shot != null; } }
+
+        // If Windows has been told to open installers with PackVice, offer to give them back to Windows.
+        void CheckFileTypes()
+        {
+            if (Environment.OSVersion.Platform != PlatformID.Win32NT) return;
+            List<string> bad = FileAssocRepair.Hijacked();
+            if (bad.Count == 0) return;
+            string list = string.Join(", ", bad.ToArray());
+            int pick = Dlg.Choose(this, AppInfo.Name,
+                "Windows opens " + list + " files with PackVice, so they do not run when you double-click them.\r\n\r\n" +
+                "Give them back to Windows? PackVice stays in Open with and in the right-click menu.",
+                "Give them back to Windows", "Not now");
+            if (pick != 0) return;
+            FileAssocRepair.Repair(bad);
+            List<string> still = FileAssocRepair.Hijacked();
+            if (still.Count == 0) Log("Windows opens " + list + " files with their own program again.");
+            else Log("Could not change " + string.Join(", ", still.ToArray()) + ". Choose the default app in Settings > Apps > Default apps.");
+        }
 
         public void Log(string text)
         {
