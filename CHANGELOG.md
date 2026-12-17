@@ -6,7 +6,8 @@ All versions of PackVice, newest first.
 
 | Version | Highlights | Upgrade |
 |---|---|---|
-| **3.0.5** (latest) | Test in Sandbox can wait after the install, so you look around and uninstall with a button, or not uninstall at all | Run the 3.0.5 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build |
+| **3.0.6** (latest) | Installers run again on a double-click: PackVice no longer offers itself as the program for .msi files, and gives .msi and .exe files back to Windows if they open in PackVice | Run the 3.0.6 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build |
+| 3.0.5 | Test in Sandbox can wait after the install, so you look around and uninstall with a button, or not uninstall at all | |
 | 3.0.4 | Every page shows what it is doing and how it ended: a busy button, the strip, and a result line with a button to go on | |
 | 3.0.3 | A winget download that differs from the manifest can be checked and kept, an MSI is no longer wrapped in an MSI, a clearer busy strip and a clearer Activity panel | |
 | 3.0.2 | Easier to read in the dark themes, a shorter Test in Sandbox page, and the sandbox now finds what an uninstall leaves behind and helps you fix the uninstall command | |
@@ -15,6 +16,21 @@ All versions of PackVice, newest first.
 | 0.0.2 | First public preview: Analyze, MSI editor with MST transforms, Build MSI, Script to EXE / MSI, EXE version and icon, Intune package, Sign | |
 
 ![PackVice Home in the Vice theme](docs/images/home.png)
+
+## PackVice 3.0.6
+
+17 December 2026.
+
+| | |
+|---|---|
+| Product code | `{1BBB2753-9E2F-4FED-8AF1-E4F175110926}` |
+| Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (unchanged) |
+| Files | `PackVice.msi`, `PackVice.exe`, `SHA256SUMS.txt` |
+
+### Fixed in 3.0.6
+
+- **Installers opened in PackVice instead of running.** The installer registered PackVice in *Open with* for `.msi` and `.mst` files, so Windows could ask "How do you want to open this file?" and make PackVice the default. After that a double-click on an installer opened PackVice. PackVice is now in the right-click menu instead: **Open in PackVice** for `.msi` and `.mst`, and **Analyze in PackVice** for `.exe`. It is no longer offered as the program for these files.
+- **Repair at start.** When Windows opens `.msi`, `.exe` or other installer and script files with PackVice, PackVice asks at start to give them back to Windows, and removes that choice for you.
 
 ## PackVice 3.0.5
 
@@ -219,13 +235,14 @@ PackVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs o
 
 | Package | How to upgrade from an earlier version |
 |---|---|
-| PackVice.msi | Run the 3.0.5 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build in place, with no uninstall needed |
+| PackVice.msi | Run the 3.0.6 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build in place, with no uninstall needed |
 | PackVice.exe (portable) | Use the new PackVice.exe. Your settings stay |
 
 | MSI setting | Value |
 |---|---|
 | Install command | `msiexec /i PackVice.msi /qn` |
-| Uninstall command | `msiexec /x {1B62CAB6-6E2F-4A99-91EA-A2FBC6C1A1AD} /qn` |
+| Uninstall command | `msiexec /x {1BBB2753-9E2F-4FED-8AF1-E4F175110926} /qn` |
+| Product code (3.0.6) | `{1BBB2753-9E2F-4FED-8AF1-E4F175110926}` |
 | Product code (3.0.5) | `{1B62CAB6-6E2F-4A99-91EA-A2FBC6C1A1AD}` |
 | Product code (3.0.4) | `{D248C036-7194-49F3-95D5-D0985CAD7561}` |
 | Product code (3.0.3) | `{3DC836D1-1BC8-459B-AA56-F9C2CA581F88}` |
@@ -235,4 +252,4 @@ PackVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs o
 | Product code (0.0.2) | `{BD186A9A-6FF3-45B9-8012-CDE80918EB50}` |
 | Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (the same for every version) |
 
-In Intune or Configuration Manager, add 3.0.5 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.
+In Intune or Configuration Manager, add 3.0.6 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.
