@@ -2,26 +2,16 @@
 
 What is planned after PackVice 3.0.0. Everything released so far is in [CHANGELOG.md](CHANGELOG.md).
 
-## In the next release: version and updates on the Start page
+## In the next release: version and update status on the Start page
 
-The same in every Vice tool: LogVice, TrackVice, PolicyVice, PxeVice, NotifyVice and PackVice.
+The Start page shows which version is installed and whether it is the newest one, in the same place and with the same words in every Vice tool: LogVice, TrackVice, PolicyVice, PxeVice, NotifyVice and PackVice.
 
-- **The installed version on the Start page.** A small card on the Start page, in both layouts, shows the version that is installed and its build date, for example "Installed: 3.1.0, 16 December 2026".
-- **A check when PackVice opens.** PackVice asks GitHub for the latest release as soon as it opens, and the card shows the answer: "Checking for updates…", "Up to date", "3.2.0 is ready" with **Update** and **What's new**, "GitHub could not be reached" with **Check again**, or "The update check is turned off by your organization".
-- **The same rules as today.** Only published releases, no pre-releases. The setting and the policy `DisableUpdateCheck` still turn the check off, and the check every 6 hours while PackVice is open stays. Nothing about you or the PC is sent.
-- **One shared part.** The card is made once and used in all the Vice tools, so it looks and works the same everywhere.
+- **A version card on the Start page**, in both layouts where PackVice has two: the installed version and its build date, whether it is the MSI or the exe, and the update state in one line: *Checking for updates…*, *Up to date, checked at 08:41*, *3.1.0 is available* with **Install** and **What's new**, *Could not check* with **Retry** when GitHub cannot be reached, or *Update check turned off* (in Settings or by your organization's policy).
+- **A check the moment PackVice opens**, not after a delay. The card shows the answer as soon as it comes, and **Check now** on the card checks again. While PackVice is open it still checks every 6 hours.
+- **The same rules as today.** Only published releases are offered, never pre-releases. The setting and the policy `DisableUpdateCheck` are respected, and the check stays quiet on the command line, in screenshot and demo runs, as SYSTEM, in Windows PE and during setup. Nothing but the request for the latest release is sent.
+- **One shared card.** The card is made once and used in every Vice tool, so it looks and works the same everywhere, and a fix in one reaches the others.
 
 ## Next
-
-### Next release: version on the start page, and a check for updates at every start
-
-The same in every Vice app (TrackVice, LogVice, PolicyVice, PxeVice, NotifyVice, DiagVice, and PackVice and PatchVice when they ship):
-
-- **The start page shows the version.** At the top of the start page (Overview or Home), beside the app's name: the installed version, and the update state in plain words: "Up to date", "Checking for updates…", "PackVice X.Y.Z is out" with **Install**, or "Could not check: no connection" with **Try again**. The same place, words and look in every app.
-- **A check at every start.** Each time the app opens it asks GitHub for the latest release in the background, a few seconds after the window is shown, without slowing the start. No skip because an earlier check was recent; while it stays open it checks again every 6 hours, as today.
-- **Install looks again on click**, so a release whose files were attached after it was published still installs (as TrackVice 3.0.2 does).
-- **Policy and settings stay in charge.** The existing "Check for updates" setting and its ADMX policy turn the check off; then the start page shows the version and "Updates are managed by your organization".
-- **One shared piece of code** for the check, the words and the start-page line, so a fix in one app reaches the others.
 
 ### 1. MSIX packages
 
