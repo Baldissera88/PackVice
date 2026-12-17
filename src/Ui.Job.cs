@@ -311,8 +311,9 @@ namespace PackVice
                 DataGridView dg = k as DataGridView;
                 if (dg != null)
                 {
-                    // The grid stays readable and scrolls, but no cell can be changed meanwhile.
-                    if (!dg.ReadOnly) { dg.ReadOnly = true; madeReadOnlyGrids.Add(dg); }
+                    // The grid stays readable and scrolls, but no cell can be changed meanwhile. ReadOnly itself is not
+                    // touched: a grid that is bound to new data while ReadOnly is on can keep read-only columns afterwards.
+                    if (!madeReadOnlyGrids.Contains(dg)) { dg.CellBeginEdit += BlockEdit; madeReadOnlyGrids.Add(dg); }
                     continue;
                 }
                 bool input = k is ButtonBase || k is FlatButton || k is FluentButton || k is ComboBox || k is NumericUpDown || k is DateTimePicker
@@ -328,6 +329,11 @@ namespace PackVice
             }
         }
 
+        static void BlockEdit(object sender, DataGridViewCellCancelEventArgs e)
+        {
+            e.Cancel = true;
+        }
+
         public void Release()
         {
             if (spin != null) { spin.Stop(); spin.Dispose(); spin = null; }
@@ -338,7 +344,7 @@ namespace PackVice
             starter = null;
             foreach (Control c in turnedOff) if (!c.IsDisposed) c.Enabled = true;
             foreach (TextBoxBase t in madeReadOnly) if (!t.IsDisposed) t.ReadOnly = false;
-            foreach (DataGridView dg in madeReadOnlyGrids) if (!dg.IsDisposed) dg.ReadOnly = false;
+            foreach (DataGridView dg in madeReadOnlyGrids) if (!dg.IsDisposed) dg.CellBeginEdit -= BlockEdit;
             madeReadOnlyGrids.Clear();
             turnedOff.Clear();
             madeReadOnly.Clear();

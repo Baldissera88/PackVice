@@ -253,6 +253,8 @@ namespace PackVice
                 f.AutoSizeMode = AutoSizeMode.GrowAndShrink;
                 FieldGrid g = new FieldGrid();
                 g.MinimumSize = new Size(Dpi.S(480), 0);
+                // The boxes get a fixed width: in a form that sizes itself, a stretching column would shrink to nothing.
+                g.ColumnStyles[1] = new ColumnStyle(SizeType.Absolute, Dpi.S(420));
                 TextBox[] boxes = new TextBox[labels.Length];
                 for (int i = 0; i < labels.Length; i++)
                 {

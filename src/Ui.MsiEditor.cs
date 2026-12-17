@@ -68,14 +68,35 @@ namespace PackVice
             grid.Dock = DockStyle.Fill;
             grid.AllowUserToAddRows = false;
             grid.AllowUserToDeleteRows = false;
-            grid.RowHeadersWidth = 24;
-            grid.SelectionMode = DataGridViewSelectionMode.RowHeaderSelect;
+            grid.RowHeadersVisible = false;
+            grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            grid.MultiSelect = true;
+            grid.ReadOnly = false;
+            grid.EditMode = DataGridViewEditMode.EditOnKeystrokeOrF2;
+            // A double-click on a cell edits it, like in Orca.
+            grid.CellDoubleClick += delegate (object s, DataGridViewCellEventArgs e)
+            {
+                if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
+                DataGridViewCell c = grid[e.ColumnIndex, e.RowIndex];
+                if (c.ReadOnly) return;
+                grid.CurrentCell = c;
+                grid.BeginEdit(true);
+            };
             grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.DisplayedCells;
             grid.BorderStyle = BorderStyle.None;
             grid.DataError += delegate (object s, DataGridViewDataErrorEventArgs e) { e.ThrowException = false; };
             grid.KeyDown += delegate (object s, KeyEventArgs e) { if (e.KeyCode == Keys.Delete && grid.SelectedRows.Count > 0 && !grid.IsCurrentCellInEditMode) { DeleteRows(); e.Handled = true; } };
 
             ContextMenuStrip menu = new ContextMenuStrip();
+            menu.Opening += delegate
+            {
+                if (Theme == null) return;
+                MenuRenderer mr = new MenuRenderer();
+                mr.Theme = Theme;
+                menu.Renderer = mr;
+                menu.BackColor = Theme.Bg;
+                menu.ForeColor = Theme.Text;
+            };
             menu.Items.Add("Export binary data...", null, delegate { ExportBinary(); });
             menu.Items.Add("Import binary data...", null, delegate { ImportBinary(); });
             menu.Items.Add("Copy value", null, delegate { if (grid.CurrentCell != null) Clipboard.SetText(Convert.ToString(grid.CurrentCell.Value) + " "); });
@@ -375,7 +396,9 @@ namespace PackVice
                 gc.ToolTipText = c.Describe();
                 gc.SortMode = DataGridViewColumnSortMode.Automatic;
                 if (c.IsKey) gc.HeaderCell.Style.Font = new Font(grid.Font, FontStyle.Bold);
-                if (c.IsBinary) { gc.ReadOnly = true; gc.DefaultCellStyle.ForeColor = SystemColors.GrayText; }
+                // Every column can be edited except binary data, which has its own import and export.
+                gc.ReadOnly = c.IsBinary;
+                if (c.IsBinary) gc.DefaultCellStyle.ForeColor = SystemColors.GrayText;
             }
             loading = false;
             ApplyFilter();
