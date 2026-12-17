@@ -78,6 +78,8 @@ namespace PackVice
             {
                 if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
                 DataGridViewCell c = grid[e.ColumnIndex, e.RowIndex];
+                // Binary data cannot be typed: a double-click replaces it with a file.
+                if (table != null && e.ColumnIndex < table.Columns.Count && table.Columns[e.ColumnIndex].IsBinary) { grid.CurrentCell = c; ImportBinary(); return; }
                 if (c.ReadOnly) return;
                 grid.CurrentCell = c;
                 grid.BeginEdit(true);
@@ -97,8 +99,8 @@ namespace PackVice
                 menu.BackColor = Theme.Bg;
                 menu.ForeColor = Theme.Text;
             };
-            menu.Items.Add("Export binary data...", null, delegate { ExportBinary(); });
-            menu.Items.Add("Import binary data...", null, delegate { ImportBinary(); });
+            menu.Items.Add("Replace the file (binary data)...", null, delegate { ImportBinary(); });
+            menu.Items.Add("Save the file (binary data) as...", null, delegate { ExportBinary(); });
             menu.Items.Add("Copy value", null, delegate { if (grid.CurrentCell != null) Clipboard.SetText(Convert.ToString(grid.CurrentCell.Value) + " "); });
             grid.ContextMenuStrip = menu;
             grid.CellMouseDown += delegate (object s, DataGridViewCellMouseEventArgs e)
@@ -472,7 +474,24 @@ namespace PackVice
                 labels[i] = table.Columns[i].Name;
                 hints[i] = table.Columns[i].IsBinary ? "Path of a file to load" : table.Columns[i].Describe();
             }
-            string[] values = Ui.Prompt(FindForm(), "Add row to " + table.Name, labels, null, hints);
+            // A table that holds files, such as Icon or Binary: choose the file first, and the row is filled in from it.
+            string[] start = null;
+            int bin = -1;
+            for (int i = 0; i < table.Columns.Count; i++) if (table.Columns[i].IsBinary) { bin = i; break; }
+            if (bin >= 0)
+            {
+                using (OpenFileDialog d = new OpenFileDialog())
+                {
+                    d.Title = "Choose the file for the new row of " + table.Name;
+                    d.Filter = FileFilter();
+                    if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
+                    start = new string[table.Columns.Count];
+                    for (int i = 0; i < start.Length; i++) start[i] = "";
+                    start[bin] = d.FileName;
+                    if (bin != 0 && !table.Columns[0].IsBinary) start[0] = MsiNames.FromFile(d.FileName);
+                }
+            }
+            string[] values = Ui.Prompt(FindForm(), "Add row to " + table.Name, labels, start, hints);
             if (values == null) return;
             object[] row = new object[values.Length];
             for (int i = 0; i < values.Length; i++)
@@ -521,29 +540,58 @@ namespace PackVice
             });
         }
 
+        // The binary column to use for the selected row: the column of the current cell when it is binary, otherwise the first
+        // binary column of the table, so a click anywhere on the row of an icon is enough. -1 when the table has none.
+        int BinaryColumn()
+        {
+            if (table == null) return -1;
+            if (grid.CurrentCell != null && grid.CurrentCell.ColumnIndex < table.Columns.Count && table.Columns[grid.CurrentCell.ColumnIndex].IsBinary)
+                return grid.CurrentCell.ColumnIndex;
+            for (int i = 0; i < table.Columns.Count; i++) if (table.Columns[i].IsBinary) return i;
+            return -1;
+        }
+
+        bool NoBinary(int col)
+        {
+            if (col >= 0) return false;
+            ShowResult(ResultKind.Info, "The table " + table.Name + " has no files in it.", "Files (binary data) are in tables such as Icon and Binary.");
+            return true;
+        }
+
+        string FileFilter()
+        {
+            if (table != null && table.Name == "Icon") return "Icons (*.ico;*.exe)|*.ico;*.exe|All files (*.*)|*.*";
+            return "All files (*.*)|*.*";
+        }
+
         void ExportBinary()
         {
+            if (table == null) return;
+            int col = BinaryColumn();
+            if (NoBinary(col)) return;
             object[] row = CurrentRow();
-            if (row == null || grid.CurrentCell == null) return;
-            int col = grid.CurrentCell.ColumnIndex;
-            if (!table.Columns[col].IsBinary || row[col] == null) { Error(new Exception("Choose a cell with binary data.")); return; }
+            if (row == null) { ShowResult(ResultKind.Info, "Select a row first.", "Then save its file."); return; }
+            if (row[col] == null) { ShowResult(ResultKind.Info, "This row has no file in " + table.Columns[col].Name + ".", "Use Replace the file to add one."); return; }
             using (SaveFileDialog d = new SaveFileDialog())
             {
                 d.FileName = Convert.ToString(row[0]);
                 if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
-                try { db.ExportBinary(table, row, col, d.FileName); Log("Saved " + d.FileName); }
+                try { db.ExportBinary(table, row, col, d.FileName); Log("Saved " + d.FileName); ShowDone("Saved " + Path.GetFileName(d.FileName) + ".", ""); }
                 catch (Exception ex) { Error(ex); }
             }
         }
 
         void ImportBinary()
         {
+            if (table == null) return;
+            int col = BinaryColumn();
+            if (NoBinary(col)) return;
             object[] row = CurrentRow();
-            if (row == null || grid.CurrentCell == null) return;
-            int col = grid.CurrentCell.ColumnIndex;
-            if (!table.Columns[col].IsBinary) { Error(new Exception("Choose a cell in a binary column.")); return; }
+            if (row == null) { ShowResult(ResultKind.Info, "Select a row first.", "To add a new file, use Add row."); return; }
             using (OpenFileDialog d = new OpenFileDialog())
             {
+                d.Title = "Replace the file of " + Convert.ToString(row[0]);
+                d.Filter = FileFilter();
                 if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
                 MsiDatabase target = db;
                 MsiTable tbl = table;
@@ -553,7 +601,7 @@ namespace PackVice
                     dirty = true;
                     LoadTable(tbl.Name);
                     UpdateUi();
-                    ShowDone("Imported " + Path.GetFileName(file) + " into the cell.", "");
+                    ShowDone("Replaced the file of " + Convert.ToString(row[0]) + " with " + Path.GetFileName(file) + ".", "Save the MSI to keep it.");
                 });
             }
         }
