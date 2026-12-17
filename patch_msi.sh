@@ -70,3 +70,6 @@ msibuild "$msi" -i Directory.idt File.idt Shortcut.idt CustomAction.idt InstallE
 # Stop when the MSI does not hold the command and the condition: a release must never go out with another one.
 msiinfo export "$msi" CustomAction | grep -qF '"[System64Folder]taskkill.exe" /F /IM PackVice.exe' || { echo "ClosePackVice is not in $msi." >&2; exit 1; }
 msiinfo export "$msi" InstallExecuteSequence | grep -q '^ClosePackVice.NOT REINSTALL AND NOT QUIETCLOSE.1501' || { echo "ClosePackVice has no condition in $msi." >&2; exit 1; }
+# The action runs in SystemFolder, so that folder must be in the Directory table: without it Windows Installer stops the
+# install with 1603 (error 2732) as soon as the action comes up.
+msiinfo export "$msi" Directory | grep -q '^SystemFolder	' || { echo "SystemFolder is not in the Directory table of $msi." >&2; exit 1; }
