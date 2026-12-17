@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 3.1.0" src="https://img.shields.io/badge/version-3.1.0-005fb8">
+  <img alt="Version 3.1.1" src="https://img.shields.io/badge/version-3.1.1-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -45,7 +45,7 @@ Get the latest version from [Releases](../../releases/latest). Pick the package 
 | `PackVice.exe` | You want a portable tool on a USB stick or a share. No install needed |
 | `SHA256SUMS.txt` | Checksums of the exe and the MSI, to check a download |
 
-Silent install: `msiexec /i PackVice.msi /qn`
+Silent install: `msiexec /i PackVice.msi /qn`. The installer closes a running PackVice first, so an open window is closed without saving.
 
 The MSI replaces PackVice 0.0.2 and the old 1.0.0 test build in place, with no uninstall needed. Your settings stay.
 
@@ -168,8 +168,8 @@ The account also needs an Intune role that can create and assign apps, such as I
 | Setting | Value |
 |---|---|
 | Install command | `msiexec /i PackVice.msi /qn` |
-| Uninstall command | `msiexec /x {DB69E59C-C212-4C85-9AD8-D691DA96EA2E} /qn` |
-| Detection | MSI product code `{DB69E59C-C212-4C85-9AD8-D691DA96EA2E}` (version 3.1.0) |
+| Uninstall command | `msiexec /x {A8D9DF3A-C4E8-49CA-AA69-366A64DCF277} /qn` |
+| Detection | MSI product code `{A8D9DF3A-C4E8-49CA-AA69-366A64DCF277}` (version 3.1.1) |
 | Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (the same for every version) |
 
 Each new version has a new product code, listed in the [changelog](CHANGELOG.md) and in the release notes. To deploy a new version with Intune or Configuration Manager, add it as a new app that supersedes the earlier one and detects the new product code.

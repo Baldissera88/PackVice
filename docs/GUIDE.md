@@ -449,7 +449,7 @@ Every time PackVice opens, right after the window is shown, and then every 6 hou
 
 A portable `PackVice.exe` updates itself in place too. The check does not run, and nothing installs, while PackVice runs as SYSTEM, in Windows PE, during Windows setup or the Enrollment Status Page, or while a task sequence runs. Turn the check off in Settings > Updates, or for everyone with `DisableUpdateCheck`. **What's new** (Help menu, Settings > Updates) shows the changelog.
 
-To deploy a new version with Intune or Configuration Manager, add the new MSI as an app that supersedes the old one. The product code of each version is in the [changelog](../CHANGELOG.md).
+To deploy a new version with Intune or Configuration Manager, add the new MSI as an app that supersedes the old one. The MSI closes a running PackVice before it installs, so the new version is in place at once and no restart is needed; unsaved work in that window is lost. The product code of each version is in the [changelog](../CHANGELOG.md).
 
 ## Command line
 

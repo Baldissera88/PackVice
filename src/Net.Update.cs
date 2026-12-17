@@ -999,7 +999,7 @@ namespace PackVice
             {
                 System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(
                     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "msiexec.exe"),
-                    "/i " + Updates.Quote(File) + " /qn /norestart /l*v " + Updates.Quote(log));
+                    "/i " + Updates.Quote(File) + " /qn /norestart QUIETCLOSE=1 /l*v " + Updates.Quote(log));
                 psi.UseShellExecute = true;
                 psi.Verb = "runas";
                 psi.WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden;

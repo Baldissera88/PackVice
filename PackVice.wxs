@@ -1,11 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="DB69E59C-C212-4C85-9AD8-D691DA96EA2E" Name="PackVice" Language="1033"
-           Version="3.1.0" Manufacturer="Daniel L. Baldissera"
+  <Product Id="A8D9DF3A-C4E8-49CA-AA69-366A64DCF277" Name="PackVice" Language="1033"
+           Version="3.1.1" Manufacturer="Daniel L. Baldissera"
            UpgradeCode="7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64"
              Description="PackVice - MSI, MST, EXE and Intune packaging tool" />
-    <MajorUpgrade DowngradeErrorMessage="A newer version of PackVice is already installed." />
+    <MajorUpgrade Schedule="afterInstallFinalize" DowngradeErrorMessage="A newer version of PackVice is already installed." />
+
+    <!-- A running PackVice holds PackVice.exe open, so an upgrade or uninstall would leave the old version running and
+         replace the file only at the next restart. Close it first, as SYSTEM, which also ends a copy running as administrator,
+         before the files are installed. The old version is removed after the installation, because Windows Installer allows
+         no action between InstallInitialize and RemoveExistingProducts (error 2613).
+         taskkill.exe is named by its full path in the 64-bit system folder, in quotes, so that no search order decides which
+         program runs as SYSTEM. The action does not run in a repair (REINSTALL), nor when PackVice's own update runs the MSI
+         (QUIETCLOSE=1): its helper has closed PackVice already. patch_msi.sh writes the same command and condition for wixl. -->
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+    <Property Id="QUIETCLOSE" Secure="yes" />
+    <CustomAction Id="ClosePackVice" Directory="SystemFolder" ExeCommand="&quot;[System64Folder]taskkill.exe&quot; /F /IM PackVice.exe" Execute="deferred" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="ClosePackVice" After="InstallInitialize">NOT REINSTALL AND NOT QUIETCLOSE</Custom>
+    </InstallExecuteSequence>
     <Media Id="1" Cabinet="packvice.cab" EmbedCab="yes" />
     <Property Id="NETFX4RELEASE">
       <RegistrySearch Id="NetFx4Release" Root="HKLM" Key="SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" Name="Release" Type="raw" Win64="yes" />
@@ -23,7 +37,7 @@
       <Directory Id="ProgramFiles64Folder">
         <Directory Id="INSTALLDIR" Name="PackVice">
           <Component Id="PackViceExe" Guid="2B7B0E6C-4A64-4C0B-8D8E-3B0C2F5D7A11" Win64="yes">
-            <File Id="PackViceExe" Source="PackVice.exe" KeyPath="yes" DefaultVersion="3.1.0.0">
+            <File Id="PackViceExe" Source="PackVice.exe" KeyPath="yes" DefaultVersion="3.1.1.0">
               <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="PackVice"
                         WorkingDirectory="INSTALLDIR" Icon="PackVice.ico" Advertise="yes" />
             </File>
