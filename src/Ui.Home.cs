@@ -69,6 +69,138 @@ namespace PackVice
         void OpenRecent(RecentItem item);
         // True when the window shows made-up data for a screenshot.
         bool ShotData { get; }
+        // What the version card says now.
+        VersionStatus Version { get; }
+        // A button of the version card: Update, Release page, Check again, Check now or What's new.
+        void VersionClicked(string action);
+    }
+
+    // The version card at the top of the Start page: the installed version and the answer of the update check, with its buttons.
+    // The same card, place and words in every Vice tool.
+    public sealed class VersionCard : FluentControl
+    {
+        readonly FlatButton main = new FlatButton("", Glyph.None);
+        readonly FlatButton whatsNew = new FlatButton(VersionStatus.ActionWhatsNew, Glyph.None);
+        readonly FlatButton checkNow = new FlatButton(VersionStatus.ActionCheckNow, Glyph.None);
+        VersionStatus status;
+        public event Action<string> Clicked;
+
+        public VersionCard()
+        {
+            main.Primary = true;
+            whatsNew.Outline = checkNow.Outline = true;
+            main.Click += Safe.Wrap(delegate { Fire(main.Text); });
+            whatsNew.Click += Safe.Wrap(delegate { Fire(VersionStatus.ActionWhatsNew); });
+            checkNow.Click += Safe.Wrap(delegate { Fire(VersionStatus.ActionCheckNow); });
+            Controls.Add(main);
+            Controls.Add(whatsNew);
+            Controls.Add(checkNow);
+            TabStop = false;
+            SetStyle(ControlStyles.Selectable, false);
+            AccessibleRole = AccessibleRole.StaticText;
+            Height = Dpi.S(64) + Gap;
+            Show(null);
+        }
+
+        // The space under the card, before the next one.
+        static int Gap
+        {
+            get { return Dpi.S(8); }
+        }
+
+        int Inner
+        {
+            get { return Height - Gap; }
+        }
+
+        public VersionStatus Status
+        {
+            get { return status; }
+        }
+
+        void Fire(string action)
+        {
+            Action<string> h = Clicked;
+            if (h != null) h(action);
+        }
+
+        public void Show(VersionStatus s)
+        {
+            status = s;
+            main.Visible = s != null && s.Action != null;
+            if (main.Visible) { main.Text = s.Action; main.AccessibleName = s.Action; main.AutoWidth(); main.Width += Dpi.S(8); }
+            whatsNew.Visible = s != null && s.WhatsNew;
+            checkNow.Visible = s != null && s.CheckNow;
+            whatsNew.AutoWidth();
+            whatsNew.Width += Dpi.S(8);
+            checkNow.AutoWidth();
+            checkNow.Width += Dpi.S(8);
+            AccessibleName = s == null ? "" : s.Installed + ". " + s.Line;
+            PerformLayout();
+            Invalidate();
+        }
+
+        public override void ApplyTheme(Theme t)
+        {
+            base.ApplyTheme(t);
+            main.ApplyTheme(t);
+            whatsNew.ApplyTheme(t);
+            checkNow.ApplyTheme(t);
+        }
+
+        protected override void OnLayout(LayoutEventArgs levent)
+        {
+            base.OnLayout(levent);
+            if (main == null) return;
+            int x = Width - Dpi.S(16);
+            foreach (FlatButton b in new FlatButton[] { checkNow, whatsNew, main })
+            {
+                if (!b.Visible) continue;
+                x -= b.Width;
+                b.Location = new Point(x, (Inner - b.Height) / 2);
+                x -= Dpi.S(8);
+            }
+        }
+
+        static Glyph GlyphFor(VersionState st)
+        {
+            switch (st)
+            {
+                case VersionState.UpToDate: return Glyph.Check;
+                case VersionState.Newer: return Glyph.Download;
+                case VersionState.Checking: return Glyph.Reload;
+                case VersionState.Failed: return Glyph.Warning;
+                case VersionState.Managed: return Glyph.Shield;
+                default: return Glyph.Info;
+            }
+        }
+
+        int TextRight
+        {
+            get
+            {
+                int r = Width - Dpi.S(16);
+                foreach (FlatButton b in new FlatButton[] { main, whatsNew, checkNow }) if (b.Visible) r = Math.Min(r, b.Left);
+                return r - Dpi.S(12);
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(Surface);
+            RectangleF r = new RectangleF(0, 0, Width - 1, Inner - 1);
+            bool newer = status != null && status.State == VersionState.Newer;
+            Draw.Fill(g, r, Dpi.F(8), newer ? theme.AccentSoft : theme.Card);
+            Draw.Stroke(g, r, Dpi.F(8), newer ? theme.Accent : theme.Divider, 1f);
+            if (status == null) return;
+            int s = Dpi.S(20);
+            Draw.Icon(g, GlyphFor(status.State), new RectangleF(Dpi.S(16), (Inner - s) / 2f, s, s), status.State == VersionState.Failed ? theme.Text2 : theme.Accent);
+            int x = Dpi.S(48), w = Math.Max(0, TextRight - x);
+            int lh = Fonts.UiSemibold.Height + 2, y = (Inner - lh - Fonts.Ui.Height - Dpi.S(4)) / 2;
+            Draw.Text(g, status.Installed, Fonts.UiSemibold, new Rectangle(x, y, w, lh), theme.Text, Draw.Line);
+            Draw.Text(g, status.Line, Fonts.Ui, new Rectangle(x, y + lh + Dpi.S(2), w, Fonts.Ui.Height + 2), theme.Text2, Draw.Line);
+        }
     }
 
     // The heading of a start page: the PackVice mark, a title and a line under it.
@@ -345,6 +477,7 @@ namespace PackVice
     public sealed class HomePage : ToolPage
     {
         readonly WelcomeHead hero;
+        readonly VersionCard version = new VersionCard();
         readonly InfoBar notice = new InfoBar();
         readonly WelcomeCard openCard;
         readonly SectionTitle recentTitle = new SectionTitle("Recent files");
@@ -389,8 +522,13 @@ namespace PackVice
             recent.PinToggled += delegate (RecentItem item, bool pin) { RecentFiles.Pin(item.Path, pin); RefreshPage(); };
             recent.MenuChoice += delegate (RecentItem item, string what) { if (what == "remove") { RecentFiles.Remove(item.Path); RefreshPage(); } };
             RecentCheck.Changed += OnChecked;
+            version.Clicked += delegate (string action)
+            {
+                IHomeHost h = Host as IHomeHost;
+                if (h != null) h.VersionClicked(action);
+            };
 
-            hero.Dock = notice.Dock = openCard.Dock = recentTitle.Dock = DockStyle.Top;
+            hero.Dock = version.Dock = notice.Dock = openCard.Dock = recentTitle.Dock = DockStyle.Top;
             List<Control> built2 = new List<Control>();
             string group = null;
             FlowLayoutPanel flow = null;
@@ -424,6 +562,7 @@ namespace PackVice
             Body.Controls.Add(recentTitle);
             Body.Controls.Add(openCard);
             Body.Controls.Add(notice);
+            Body.Controls.Add(version);
             Body.Controls.Add(hero);
             Body.Resize += delegate { Place(); };
         }
@@ -447,6 +586,31 @@ namespace PackVice
             hero.Height = hero.Measure(w) + Dpi.S(10);
             openCard.Height = openCard.Measure(w) + Dpi.S(8);
             notice.Height = Dpi.S(52);
+            version.Height = Dpi.S(72);
+        }
+
+        // Shows what the version card says now. Called by the window when a check starts or ends.
+        public void RefreshVersion()
+        {
+            IHomeHost h = Host as IHomeHost;
+            if (h == null) return;
+            version.Show(h.Version);
+            // The notice under it is about an upgrade that just happened; an update that is out is on the card.
+            RefreshNotice(h);
+        }
+
+        void RefreshNotice(IHomeHost h)
+        {
+            string text = h != null ? h.NoticeText : null;
+            notice.Visible = text != null;
+            if (text != null)
+            {
+                notice.Message = text;
+                notice.Action.Text = h.NoticeAction ?? "OK";
+                notice.Action.AutoWidth();
+                notice.Action.Width += Dpi.S(8);
+                notice.PerformLayout();
+            }
         }
 
         public override void Activate(ShellContext ctx, string state)
@@ -460,16 +624,8 @@ namespace PackVice
         {
             if (!built) return;
             IHomeHost h = Host as IHomeHost;
-            string text = h != null ? h.NoticeText : null;
-            notice.Visible = text != null;
-            if (text != null)
-            {
-                notice.Message = text;
-                notice.Action.Text = h.NoticeAction ?? "OK";
-                notice.Action.AutoWidth();
-                notice.Action.Width += Dpi.S(8);
-                notice.PerformLayout();
-            }
+            if (h != null) version.Show(h.Version);
+            RefreshNotice(h);
             List<RecentItem> items = shotItems ?? RecentFiles.List();
             recent.SetItems(items);
             recentNone.Visible = items.Count == 0;

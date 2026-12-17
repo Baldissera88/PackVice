@@ -280,8 +280,9 @@ namespace PackVice
             get { return !BlockedByPolicy && Settings.GetBool(PrefKeys.UpdateCheck, true); }
         }
 
-        // The first check comes this long after the window is shown, then one every CheckEvery while PackVice stays open.
-        public static readonly TimeSpan FirstCheckAfter = TimeSpan.FromSeconds(8);
+        // The first check comes right after the window is shown, every time PackVice opens, also when an earlier check was recent.
+        // Then one every CheckEvery while PackVice stays open.
+        public static readonly TimeSpan FirstCheckAfter = TimeSpan.FromSeconds(1);
         public static readonly TimeSpan CheckEvery = TimeSpan.FromHours(6);
 
         public static DateTime? LastChecked

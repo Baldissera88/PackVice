@@ -283,6 +283,10 @@ namespace PackVice
         UpdateNote updateNote;
         UpdateInfo pendingUpdate;
         bool installingUpdate;
+        // The version card: the newest answer, whether a check runs now, how PackVice is installed and why no check may run here.
+        UpdateInfo lastCheck;
+        bool checkingUpdate, installedAsMsi;
+        string checkBlocked;
         // Set by the worker before it closes the update window when the helper took over, so it is never read too early.
         volatile bool updateHandedOff;
         System.Windows.Forms.Timer updateTimer;
@@ -299,7 +303,7 @@ namespace PackVice
             return UpdateGate.ForThisDevice(IsShot, false, true);
         }
 
-        // About 8 seconds after the window is shown, then every 6 hours while PackVice is open.
+        // Right after the window is shown, every time PackVice opens, then every 6 hours while PackVice is open.
         void StartUpdateCheck()
         {
             Updates.Gate = UpdateBlocked;
@@ -327,24 +331,115 @@ namespace PackVice
                     once.Start();
                 }
             }
+            ReadVersionPlace();
             updateTimer = new System.Windows.Forms.Timer();
             updateTimer.Interval = (int)Updates.FirstCheckAfter.TotalMilliseconds;
             updateTimer.Tick += Safe.Wrap(delegate
             {
                 updateTimer.Interval = (int)Updates.CheckEvery.TotalMilliseconds;
-                if (!Updates.Enabled || installingUpdate) return;
-                Updates.CheckAsync(delegate (UpdateInfo r) { SafeInvoke(delegate { UpdateFound(r); }); });
+                if (!Updates.Enabled || installingUpdate) { RefreshVersionCard(); return; }
+                RunUpdateCheck(null);
             });
             updateTimer.Start();
         }
 
+        // Asks GitHub in the background and shows the answer on the version card. then runs with the answer, on the UI thread.
+        void RunUpdateCheck(Action<UpdateInfo> then)
+        {
+            if (checkingUpdate) return;
+            checkingUpdate = true;
+            RefreshVersionCard();
+            Updates.CheckAsync(delegate (UpdateInfo r)
+            {
+                SafeInvoke(delegate
+                {
+                    checkingUpdate = false;
+                    UpdateFound(r);
+                    if (then != null) then(r);
+                });
+            });
+        }
+
         void UpdateFound(UpdateInfo r)
         {
-            if (r == null || r.Error != null) return;
-            UpdatesUi.Last = r;
-            if (!r.Newer) return;
-            pendingUpdate = r;
-            ShowUpdateNote(r);
+            if (r == null) return;
+            lastCheck = r;
+            if (r.Error == null)
+            {
+                UpdatesUi.Last = r;
+                if (r.Newer)
+                {
+                    pendingUpdate = r;
+                    ShowUpdateNote(r);
+                }
+                else if (UpdatesUi.Demo == null)
+                {
+                    pendingUpdate = null;
+                    if (updateNote != null && !installingUpdate) { updateNote.Visible = false; activity.PlaceNotice(); }
+                }
+            }
+            RefreshVersionCard();
+        }
+
+        // Update on the card, the notice or the activity panel: asks GitHub again first, so a release whose files were attached
+        // after it was published still installs, and an older answer is not used.
+        void UpdateClicked()
+        {
+            if (installingUpdate) return;
+            if (UpdatesUi.Demo != null && pendingUpdate != null) { InstallUpdate(pendingUpdate); return; }
+            RunUpdateCheck(delegate (UpdateInfo r)
+            {
+                if (r == null || !r.Newer) return;
+                if (r.CanInstall) InstallUpdate(r);
+                else UpdatesUi.OpenUrl(r.Url);
+            });
+        }
+
+        // Read once when the window opens: how PackVice is installed and whether this device lets it check.
+        void ReadVersionPlace()
+        {
+            installedAsMsi = Updates.IsInstalled;
+            checkBlocked = UpdateBlocked();
+        }
+
+        VersionStatus CurrentVersion()
+        {
+            if (UpdatesUi.Demo != null && pendingUpdate != null)
+                return VersionStatus.From(AppInfo.Name, VersionStatus.InstalledLine(AppInfo.Version, IsShot || installedAsMsi, AppInfo.BuildDate), pendingUpdate, false, false, true, null, DateTime.Now);
+            if (IsShot)
+            {
+                UpdateInfo shot = new UpdateInfo();
+                shot.Latest = AppInfo.Version;
+                shot.CheckedUtc = DateTime.Now.Date.AddHours(8).AddMinutes(41).ToUniversalTime();
+                return VersionStatus.From(AppInfo.Name, VersionStatus.InstalledLine(AppInfo.Version, true, AppInfo.BuildDate), shot, false, false, true, null, DateTime.Now);
+            }
+            bool policy = Updates.BlockedByPolicy;
+            string blocked = policy ? null : checkBlocked;
+            return VersionStatus.From(AppInfo.Name, VersionStatus.InstalledLine(AppInfo.Version, installedAsMsi, AppInfo.BuildDate), lastCheck, checkingUpdate,
+                policy, Settings.GetBool(PrefKeys.UpdateCheck, true), blocked, DateTime.Now);
+        }
+
+        void RefreshVersionCard()
+        {
+            HomePage home = active as HomePage;
+            if (home != null && !home.IsDisposed) home.RefreshVersion();
+        }
+
+        void VersionAction(string action)
+        {
+            if (action == VersionStatus.ActionUpdate) { UpdateClicked(); return; }
+            if (action == VersionStatus.ActionReleasePage || action == VersionStatus.ActionWhatsNew)
+            {
+                UpdateInfo r = pendingUpdate ?? lastCheck;
+                UpdatesUi.OpenUrl(r != null && !string.IsNullOrEmpty(r.Url) ? r.Url : Updates.ReleasesUrl);
+                return;
+            }
+            if (action == VersionStatus.ActionCheckNow || action == VersionStatus.ActionCheckAgain)
+            {
+                checkBlocked = UpdateBlocked();
+                if (Updates.BlockedByPolicy || checkBlocked != null) { RefreshVersionCard(); return; }
+                RunUpdateCheck(null);
+            }
         }
 
         void ShowUpdateNote(UpdateInfo r)
@@ -355,7 +450,7 @@ namespace PackVice
                 updateNote.ActionClicked += Safe.Wrap(delegate
                 {
                     if (pendingUpdate == null) return;
-                    if (pendingUpdate.CanInstall) InstallUpdate(pendingUpdate);
+                    if (pendingUpdate.CanInstall) UpdateClicked();
                     else UpdatesUi.OpenUrl(pendingUpdate.Url);
                 });
                 activity.SetNotice(updateNote);
@@ -485,6 +580,7 @@ namespace PackVice
             UpdatesUi.Demo = demo;
             pendingUpdate = demo;
             ShowUpdateNote(demo);
+            RefreshVersionCard();
             return null;
         }
     }

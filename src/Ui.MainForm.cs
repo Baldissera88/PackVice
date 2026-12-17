@@ -518,7 +518,7 @@ namespace PackVice
         {
             get
             {
-                if (pendingUpdate != null) return AppInfo.Name + " " + pendingUpdate.Latest + " is out. You have " + AppInfo.Version + ".";
+                // An update that is out is on the version card above the notice.
                 return UpgradeMessage;
             }
         }
@@ -527,25 +527,22 @@ namespace PackVice
         {
             get
             {
-                if (pendingUpdate != null) return pendingUpdate.CanInstall ? "Install" : "Release page";
                 return UpgradeMessage != null ? "What's new" : null;
             }
         }
 
         void IHomeHost.NoticeClicked()
         {
-            if (pendingUpdate != null)
-            {
-                if (pendingUpdate.CanInstall) InstallUpdate(pendingUpdate);
-                else UpdatesUi.OpenUrl(pendingUpdate.Url);
-                return;
-            }
             ShowWhatsNew();
         }
 
         void IHomeHost.OpenRecent(RecentItem item) { OpenRecent(item); }
 
         bool IHomeHost.ShotData { get { return IsShot; } }
+
+        VersionStatus IHomeHost.Version { get { return CurrentVersion(); } }
+
+        void IHomeHost.VersionClicked(string action) { VersionAction(action); }
 
         string IWindowActions.ThemeName { get { return Theme.SavedName(); } }
 

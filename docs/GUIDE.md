@@ -45,7 +45,7 @@ All apps, names, tenants and computers in the pictures are made up.
 
 **Open** (Ctrl+O) or a file dropped anywhere in the window opens the file on the right page: an MSI or MST in the **MSI editor**, an `.intunewin` in **Intune package**, a script in **Script to EXE / MSI**, a `.pvproj` or a folder in **Build MSI**, a `.pvapp` in **Library**, and any other file in **Analyze**.
 
-**Home** has a card for each page, and your recent files. Select the pin of a file to keep it at the top. **Clear the list** removes the files that are not pinned.
+**Home** starts with the version card: the installed version, whether it is the MSI or the exe, its build date, and the answer of the update check with **Update**, **What's new** and **Check now**. Under it are your recent files and a card for each page. Select the pin of a file to keep it at the top. **Clear the list** removes the files that are not pinned.
 
 **Handing a package on.** Most pages end with buttons such as **Test in Sandbox**, **Publish to Intune**, **PSADT package**, **Intune package** and **Save to library**. They open the next page with the app name, version, commands and detection rule already filled in, so you do not type them twice. You can change everything there.
 
@@ -432,7 +432,7 @@ Select **Settings** in the sidebar (Ctrl+,). The search box at the top finds a s
 
 | Policy | Value | What it does |
 |---|---|---|
-| Turn off the update check | `DisableUpdateCheck` = 1 | No check, no update note. Use it when you deploy PackVice yourself |
+| Turn off the update check | `DisableUpdateCheck` = 1 | No check, no update note. The version card on Home says "Updates are managed by your organization". Use it when you deploy PackVice yourself |
 | Turn off usage data | `DisableUsageData` = 1 | No counting, no question, and the user cannot turn it on |
 | Turn off Publish to Intune | `DisableGraphSignIn` = 1 | No sign-in, and the page is not in the sidebar |
 | Client ID for the sign-in to Intune | `GraphClientId` (text) | The app registration to sign in with. Must be a GUID |
@@ -445,7 +445,7 @@ Select **Settings** in the sidebar (Ctrl+,). The search box at the top finds a s
 
 ## Updates
 
-At every start, and then every 6 hours while PackVice is open, it asks GitHub for the latest release of PackVice. When there is a newer one, Home and the Activity panel say so. **Install** opens the update window, which shows each step: downloading, checking, closing PackVice, installing and starting again. PackVice downloads only from GitHub's own hosts, and checks the files against the release's `SHA256SUMS.txt` before it installs them.
+Every time PackVice opens, right after the window is shown, and then every 6 hours while PackVice is open, it asks GitHub for the latest release of PackVice. The version card on Home shows the answer. When there is a newer one, the card and the Activity panel say so. **Update** asks GitHub once more, so it never uses an older answer, then opens the update window, which shows each step: downloading, checking, closing PackVice, installing and starting again. PackVice downloads only from GitHub's own hosts, and checks the files against the release's `SHA256SUMS.txt` before it installs them.
 
 A portable `PackVice.exe` updates itself in place too. The check does not run, and nothing installs, while PackVice runs as SYSTEM, in Windows PE, during Windows setup or the Enrollment Status Page, or while a task sequence runs. Turn the check off in Settings > Updates, or for everyone with `DisableUpdateCheck`. **What's new** (Help menu, Settings > Updates) shows the changelog.
 
