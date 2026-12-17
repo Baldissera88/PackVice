@@ -116,7 +116,8 @@ The **MSI editor** opens an MSI like Orca. Open a file with **Open an MSI**, or 
 ![The MSI editor with the Property table](images/msi-editor.png)
 
 - Select a table to see its rows. Edit a cell by selecting it. Add or delete a row. Filter the rows with the filter box.
-- Import and export a table as an `.idt` file, and import and export the data of a binary cell.
+- Import and export a table as an `.idt` file.
+- **Files in the MSI** (binary data, such as the Icon and Binary tables). **Add row** in such a table asks for the file first and fills in the name from it, for example a new icon. To replace the file of a row, double-click its data cell, or right-click the row and choose **Replace the file**. **Save the file as** writes it to disk. Save the MSI to keep the change.
 - Edit the summary information (title, author, template, package code and so on).
 - Select **Apply transform** to open an existing MST on top of the MSI and keep working on it.
 - **Save** (Ctrl+S) writes the MSI. **Save as transform** writes your changes to an `.mst` file and leaves the MSI as it was. Use a transform to change a vendor's MSI without touching it, and install with `msiexec /i App.msi TRANSFORMS=App.mst /qn`.

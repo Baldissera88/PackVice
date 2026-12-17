@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 3.1.2" src="https://img.shields.io/badge/version-3.1.2-005fb8">
+  <img alt="Version 3.1.3" src="https://img.shields.io/badge/version-3.1.3-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -88,7 +88,7 @@ Select a page in the sidebar, press Alt+1 to Alt+9 for the first nine, or press 
 | **Analyze** | Reads an EXE or MSI. Shows the installer type (Inno Setup, NSIS, InstallShield, WiX Burn, Advanced Installer, Squirrel, self-extracting archives), silent install and uninstall commands, MSI product and upgrade codes, install scope, public properties and detection details |
 | **Installed apps** | Lists the apps installed on this PC or another one from the uninstall keys. Shows the product code, the silent uninstall command and a detection rule for each, and exports the list to CSV |
 | **Winget** | Searches the winget catalog, shows the installers of a version and downloads one, checked against the hash in the manifest. Builds an app package from it |
-| **MSI editor** | Opens an MSI like Orca. Edit cells, add and delete rows, filter, import and export tables as `.idt`, import and export binary data, edit summary information. Save to the MSI, or save your changes as an MST and leave the MSI untouched |
+| **MSI editor** | Opens an MSI like Orca. Edit cells, add and delete rows, filter, import and export tables as `.idt`, add, replace and save files such as icons, edit summary information. Save to the MSI, or save your changes as an MST and leave the MSI untouched |
 | **Compare and check** | Compares two MSI files table by table, row by row and cell by cell. Runs 22 checks on one MSI for things that go wrong in deployment. Exports an HTML or CSV report |
 
 ![Installed apps of this PC with the details of one app](docs/images/installed-apps.png)
@@ -168,8 +168,8 @@ The account also needs an Intune role that can create and assign apps, such as I
 | Setting | Value |
 |---|---|
 | Install command | `msiexec /i PackVice.msi /qn` |
-| Uninstall command | `msiexec /x {CE7EC6E0-2B53-4658-9B7C-A1BDD7D89D30} /qn` |
-| Detection | MSI product code `{CE7EC6E0-2B53-4658-9B7C-A1BDD7D89D30}` (version 3.1.2) |
+| Uninstall command | `msiexec /x {25F5D299-D20B-48FC-960C-6263A1D1EAFD} /qn` |
+| Detection | MSI product code `{25F5D299-D20B-48FC-960C-6263A1D1EAFD}` (version 3.1.3) |
 | Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (the same for every version) |
 
 Each new version has a new product code, listed in the [changelog](CHANGELOG.md) and in the release notes. To deploy a new version with Intune or Configuration Manager, add it as a new app that supersedes the earlier one and detects the new product code.

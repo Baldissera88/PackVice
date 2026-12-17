@@ -6,7 +6,8 @@ All versions of PackVice, newest first.
 
 | Version | Highlights | Upgrade |
 |---|---|---|
-| **3.1.2** (latest) | The update to 3.1.1 stopped with code 1603. 3.1.2 installs, and closes a running PackVice first | Run the 3.1.2 MSI. It replaces any earlier version |
+| **3.1.3** (latest) | The MSI editor adds a file, such as a new icon, with Add row, and replaces or saves the file of a row with a click anywhere on it | Run the 3.1.3 MSI. It replaces any earlier version |
+| 3.1.2 | The update to 3.1.1 stopped with code 1603. 3.1.2 installs, and closes a running PackVice first | |
 | 3.1.1 | Installing the MSI while PackVice is open closes PackVice first, so the new version is in place at once | |
 | 3.1.0 | The Start page shows the installed version and whether an update is out, and PackVice checks for one every time it opens | |
 | 3.0.7 | The MSI editor can edit cells again, by typing or with a double-click, and its dialogs and menu fit and follow the theme | |
@@ -20,6 +21,25 @@ All versions of PackVice, newest first.
 | 0.0.2 | First public preview: Analyze, MSI editor with MST transforms, Build MSI, Script to EXE / MSI, EXE version and icon, Intune package, Sign | |
 
 ![PackVice Home in the Vice theme](docs/images/home.png)
+
+## PackVice 3.1.3
+
+17 December 2026.
+
+| | |
+|---|---|
+| Product code | `{25F5D299-D20B-48FC-960C-6263A1D1EAFD}` |
+| Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (unchanged) |
+| Files | `PackVice.msi`, `PackVice.exe`, `SHA256SUMS.txt` |
+
+### Changed in 3.1.3
+
+- **Add a file to an MSI, such as another icon.** In a table that holds files (Icon, Binary and others with binary data), **Add row** first asks for the file, then shows the row with the name filled in from the file name, made valid for Windows Installer (`Example App.ico` becomes `Example_App.ico`). Change it if you want, and select OK.
+- **Replace or save the file of a row from anywhere on the row.** The right-click menu has **Replace the file** and **Save the file as**, and both use the row's data column, also when you clicked the name. A double-click on the data cell replaces the file.
+
+### Fixed in 3.1.3
+
+- **"Choose a cell in a binary column" and "Choose a cell with binary data"** came up as errors when the row of an icon was selected by its name. These are no longer errors: PackVice uses the data column of the row, and says in plain words when a table has no files or a row has no file.
 
 ## PackVice 3.1.2
 
@@ -306,13 +326,14 @@ PackVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs o
 
 | Package | How to upgrade from an earlier version |
 |---|---|
-| PackVice.msi | Run the 3.1.2 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build in place, with no uninstall needed |
+| PackVice.msi | Run the 3.1.3 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build in place, with no uninstall needed |
 | PackVice.exe (portable) | Use the new PackVice.exe. Your settings stay |
 
 | MSI setting | Value |
 |---|---|
 | Install command | `msiexec /i PackVice.msi /qn` |
-| Uninstall command | `msiexec /x {CE7EC6E0-2B53-4658-9B7C-A1BDD7D89D30} /qn` |
+| Uninstall command | `msiexec /x {25F5D299-D20B-48FC-960C-6263A1D1EAFD} /qn` |
+| Product code (3.1.3) | `{25F5D299-D20B-48FC-960C-6263A1D1EAFD}` |
 | Product code (3.1.2) | `{CE7EC6E0-2B53-4658-9B7C-A1BDD7D89D30}` |
 | Product code (3.1.1) | `{A8D9DF3A-C4E8-49CA-AA69-366A64DCF277}` |
 | Product code (3.1.0) | `{DB69E59C-C212-4C85-9AD8-D691DA96EA2E}` |
@@ -327,4 +348,4 @@ PackVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs o
 | Product code (0.0.2) | `{BD186A9A-6FF3-45B9-8012-CDE80918EB50}` |
 | Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (the same for every version) |
 
-In Intune or Configuration Manager, add 3.1.2 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.
+In Intune or Configuration Manager, add 3.1.3 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.
