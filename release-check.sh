@@ -47,6 +47,17 @@ for ref in $( (sed -n 's/.*(\(docs\/images\/[^)]*\.png\)).*/\1/p' README.md CHAN
 done
 [ -z "$missing" ] || fail "these pictures are linked but not in the repository:$missing See Screenshots in docs/RELEASE.md."
 bad=""
+# A picture that is one flat color is a failed screenshot (it shows as a dark box on GitHub).
+if command -v python3 >/dev/null 2>&1 && python3 -c "import PIL" 2>/dev/null; then
+  flat=$(python3 - docs/images/*.png <<'PY'
+import sys
+from PIL import Image, ImageStat
+for f in sys.argv[1:]:
+    if ImageStat.Stat(Image.open(f).convert("L")).stddev[0] < 3: print(f)
+PY
+)
+  [ -z "$flat" ] || fail "these pictures are one flat color, so the screenshot failed: $flat Take them again, see Screenshots in docs/RELEASE.md."
+fi
 for f in docs/images/*.png; do
   [ -f "$f" ] || continue
   if grep -a -q -e '/tmp/' -e '/root/' -e '/home/' "$f"; then bad="$bad $f"; fi

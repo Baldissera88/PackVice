@@ -13,11 +13,38 @@
   <a href="LICENSE"><img alt="Vice Tools License" src="https://img.shields.io/badge/license-Vice%20Tools%20License-6b4fbb"></a>
 </p>
 
-![PackVice Home with the sidebar and the recent files](docs/images/home.png)
+<p align="center">
+  <a href="../../releases/latest"><img alt="Download the latest PackVice" src="https://img.shields.io/badge/Download-PackVice.msi%20%7C%20PackVice.exe-ff4fa3?style=for-the-badge"></a>
+</p>
+
+<p align="center">
+  <img alt="PackVice Home with the version card, the recent files and the pages" src="docs/images/home.png" width="900">
+</p>
 
 PackVice is for endpoint admins who package apps for Intune and Configuration Manager. It reads an installer and tells you how to install it silently, edits MSI files like Orca, builds clean MSI packages, wraps EXE files and scripts, makes `.intunewin` files, tests the install in Windows Sandbox and publishes the app to Intune. It is one portable `PackVice.exe`, it needs no extra software, and it is free to use.
 
-## What's new in 3.0.0
+<table>
+  <tr>
+    <td width="50%"><a href="docs/GUIDE.md#test-in-windows-sandbox"><img alt="Test in Sandbox with the result of a run" src="docs/images/sandbox.png"></a><br><b>Test in Sandbox</b>: install and uninstall in Windows Sandbox as SYSTEM, like Intune does</td>
+    <td width="50%"><a href="docs/GUIDE.md#publish-to-intune"><img alt="Publish to Intune with the package, the program and the detection rules" src="docs/images/publish.png"></a><br><b>Publish to Intune</b>: upload a Win32 app with its commands, detection rules and assignments</td>
+  </tr>
+  <tr>
+    <td width="50%"><img alt="The MSI editor with the Property table" src="docs/images/msi-editor.png"><br><b>MSI editor</b>: edit tables like Orca, add files such as icons, save as MSI or MST</td>
+    <td width="50%"><img alt="The winget catalog with the installers of one version" src="docs/images/winget.png"><br><b>Winget</b>: find an app, download its installer checked against the manifest hash</td>
+  </tr>
+</table>
+
+## What's new in 3.1
+
+See the [changelog](CHANGELOG.md) for every detail.
+
+- **The version on the Start page.** A card at the top of Home shows the installed version, MSI or exe, its build date and the answer of the update check, with **Update**, **What's new** and **Check now**. The same card in every Vice tool.
+- **A check every time PackVice opens**, right after the window is shown. **Update** asks GitHub once more before it installs.
+- **The MSI closes a running PackVice** before it installs, so the new version is in place at once, also from Intune or Configuration Manager.
+- **Add files in the MSI editor**, such as another icon: **Add row** in the Icon or Binary table asks for the file and fills in the name. Replace or save the file of a row from anywhere on the row.
+
+<details>
+<summary><b>What came in 3.0.0</b></summary>
 
 PackVice 3.0.0 adds the steps after the package: test it, publish it and keep it. The pages of 0.0.2 are still there, in a new layout. See the [changelog](CHANGELOG.md) for every detail.
 
@@ -34,6 +61,8 @@ PackVice 3.0.0 adds the steps after the package: test it, publish it and keep it
 - **The Vice Tools License.** From 3.0.0, PackVice is released under the [Vice Tools License](LICENSE) instead of the MIT license. Free to use, also at work and for customers. Earlier releases stay under the MIT license.
 
 PackVice jumps from 0.0.2 to 3.0.0 to line up with the other Vice tools.
+
+</details>
 
 ## Download and install
 
