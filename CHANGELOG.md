@@ -6,7 +6,8 @@ All versions of PackVice, newest first.
 
 | Version | Highlights | Upgrade |
 |---|---|---|
-| **3.0.6** (latest) | Installers run again on a double-click: PackVice no longer offers itself as the program for .msi files, and gives .msi and .exe files back to Windows if they open in PackVice | Run the 3.0.6 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build |
+| **3.0.7** (latest) | The MSI editor can edit cells again, by typing or with a double-click, and its dialogs and menu fit and follow the theme | Run the 3.0.7 MSI. It replaces any earlier version |
+| 3.0.6 | Installers run again on a double-click: PackVice no longer offers itself as the program for .msi files, and gives .msi and .exe files back to Windows if they open in PackVice | |
 | 3.0.5 | Test in Sandbox can wait after the install, so you look around and uninstall with a button, or not uninstall at all | |
 | 3.0.4 | Every page shows what it is doing and how it ended: a busy button, the strip, and a result line with a button to go on | |
 | 3.0.3 | A winget download that differs from the manifest can be checked and kept, an MSI is no longer wrapped in an MSI, a clearer busy strip and a clearer Activity panel | |
@@ -16,6 +17,23 @@ All versions of PackVice, newest first.
 | 0.0.2 | First public preview: Analyze, MSI editor with MST transforms, Build MSI, Script to EXE / MSI, EXE version and icon, Intune package, Sign | |
 
 ![PackVice Home in the Vice theme](docs/images/home.png)
+
+## PackVice 3.0.7
+
+17 December 2026.
+
+| | |
+|---|---|
+| Product code | `{DB104446-E7E8-4339-9C38-97E111CA1648}` |
+| Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (unchanged) |
+| Files | `PackVice.msi`, `PackVice.exe`, `SHA256SUMS.txt` |
+
+### Fixed in 3.0.7
+
+- **The MSI editor could not change cells.** While a job ran, PackVice locked the grid, and a table that was loaded meanwhile stayed locked afterwards. Cells can be changed again: select a cell and type, press F2, or double-click it. Only binary data stays locked; use **Import binary data** in the right-click menu for that.
+- **The MSI editor had an empty column on the left** for selecting rows. It is gone; click a row to select it, and Ctrl or Shift to select more.
+- **Summary info and Add row** showed text boxes only a few letters wide. The boxes now have room for the whole value.
+- **The right-click menu of the MSI editor** follows the theme.
 
 ## PackVice 3.0.6
 
@@ -235,13 +253,14 @@ PackVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs o
 
 | Package | How to upgrade from an earlier version |
 |---|---|
-| PackVice.msi | Run the 3.0.6 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build in place, with no uninstall needed |
+| PackVice.msi | Run the 3.0.7 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build in place, with no uninstall needed |
 | PackVice.exe (portable) | Use the new PackVice.exe. Your settings stay |
 
 | MSI setting | Value |
 |---|---|
 | Install command | `msiexec /i PackVice.msi /qn` |
-| Uninstall command | `msiexec /x {1BBB2753-9E2F-4FED-8AF1-E4F175110926} /qn` |
+| Uninstall command | `msiexec /x {DB104446-E7E8-4339-9C38-97E111CA1648} /qn` |
+| Product code (3.0.7) | `{DB104446-E7E8-4339-9C38-97E111CA1648}` |
 | Product code (3.0.6) | `{1BBB2753-9E2F-4FED-8AF1-E4F175110926}` |
 | Product code (3.0.5) | `{1B62CAB6-6E2F-4A99-91EA-A2FBC6C1A1AD}` |
 | Product code (3.0.4) | `{D248C036-7194-49F3-95D5-D0985CAD7561}` |
@@ -252,4 +271,4 @@ PackVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs o
 | Product code (0.0.2) | `{BD186A9A-6FF3-45B9-8012-CDE80918EB50}` |
 | Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (the same for every version) |
 
-In Intune or Configuration Manager, add 3.0.6 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.
+In Intune or Configuration Manager, add 3.0.7 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.
