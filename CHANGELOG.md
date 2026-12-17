@@ -6,7 +6,8 @@ All versions of PackVice, newest first.
 
 | Version | Highlights | Upgrade |
 |---|---|---|
-| **3.0.7** (latest) | The MSI editor can edit cells again, by typing or with a double-click, and its dialogs and menu fit and follow the theme | Run the 3.0.7 MSI. It replaces any earlier version |
+| **3.1.0** (latest) | The Start page shows the installed version and whether an update is out, and PackVice checks for one every time it opens | Run the 3.1.0 MSI. It replaces any earlier version |
+| 3.0.7 | The MSI editor can edit cells again, by typing or with a double-click, and its dialogs and menu fit and follow the theme | |
 | 3.0.6 | Installers run again on a double-click: PackVice no longer offers itself as the program for .msi files, and gives .msi and .exe files back to Windows if they open in PackVice | |
 | 3.0.5 | Test in Sandbox can wait after the install, so you look around and uninstall with a button, or not uninstall at all | |
 | 3.0.4 | Every page shows what it is doing and how it ended: a busy button, the strip, and a result line with a button to go on | |
@@ -17,6 +18,28 @@ All versions of PackVice, newest first.
 | 0.0.2 | First public preview: Analyze, MSI editor with MST transforms, Build MSI, Script to EXE / MSI, EXE version and icon, Intune package, Sign | |
 
 ![PackVice Home in the Vice theme](docs/images/home.png)
+
+## PackVice 3.1.0
+
+17 December 2026.
+
+| | |
+|---|---|
+| Product code | `{DB69E59C-C212-4C85-9AD8-D691DA96EA2E}` |
+| Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (unchanged) |
+| Files | `PackVice.msi`, `PackVice.exe`, `SHA256SUMS.txt` |
+
+### New in 3.1.0
+
+- **The version on the Start page.** A card at the top of Home shows the installed version, whether it is the MSI or the exe, and its build date, for example "Installed: 3.1.0 (MSI), 16 December 2026".
+- **The answer of the update check on the card, in plain words:** "Checking for updates…", "Up to date, checked at 08:41", "PackVice 3.2.0 is ready" with **Update** and **What's new**, "GitHub could not be reached" with **Check again**, or "Updates are managed by your organization". **Check now** is on the card whenever a check may run.
+- The card looks, reads and works the same in every Vice tool.
+
+### Changed in 3.1.0
+
+- **A check every time PackVice opens.** PackVice asks GitHub for the latest release right after the window is shown, in the background, also when an earlier check was recent. Before, the first check came 8 seconds later. While PackVice stays open it still checks every 6 hours.
+- **Update looks again on click.** Update on the card or in the Activity panel asks GitHub once more before it downloads, so a release whose files were attached after it was published still installs, and an older answer is not used.
+- The same rules as before: only published releases, no pre-releases or drafts; the setting **Check for updates** and the policy `DisableUpdateCheck` stay in charge; no check on the command line, in screenshot runs, as SYSTEM, in Windows PE, during Windows setup or in a task sequence. Nothing about you or the PC is sent.
 
 ## PackVice 3.0.7
 
@@ -253,13 +276,14 @@ PackVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs o
 
 | Package | How to upgrade from an earlier version |
 |---|---|
-| PackVice.msi | Run the 3.0.7 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build in place, with no uninstall needed |
+| PackVice.msi | Run the 3.1.0 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build in place, with no uninstall needed |
 | PackVice.exe (portable) | Use the new PackVice.exe. Your settings stay |
 
 | MSI setting | Value |
 |---|---|
 | Install command | `msiexec /i PackVice.msi /qn` |
-| Uninstall command | `msiexec /x {DB104446-E7E8-4339-9C38-97E111CA1648} /qn` |
+| Uninstall command | `msiexec /x {DB69E59C-C212-4C85-9AD8-D691DA96EA2E} /qn` |
+| Product code (3.1.0) | `{DB69E59C-C212-4C85-9AD8-D691DA96EA2E}` |
 | Product code (3.0.7) | `{DB104446-E7E8-4339-9C38-97E111CA1648}` |
 | Product code (3.0.6) | `{1BBB2753-9E2F-4FED-8AF1-E4F175110926}` |
 | Product code (3.0.5) | `{1B62CAB6-6E2F-4A99-91EA-A2FBC6C1A1AD}` |
@@ -271,4 +295,4 @@ PackVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs o
 | Product code (0.0.2) | `{BD186A9A-6FF3-45B9-8012-CDE80918EB50}` |
 | Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (the same for every version) |
 
-In Intune or Configuration Manager, add 3.0.7 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.
+In Intune or Configuration Manager, add 3.1.0 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.

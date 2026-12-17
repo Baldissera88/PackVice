@@ -1,16 +1,10 @@
 # Roadmap
 
-What is planned after PackVice 3.0.0. Everything released so far is in [CHANGELOG.md](CHANGELOG.md).
+What is planned after PackVice 3.1.0. Everything released so far is in [CHANGELOG.md](CHANGELOG.md).
 
-## In the next release: version and updates on the Start page
+## Released in 3.1.0
 
-The same in every Vice tool: LogVice, TrackVice, PolicyVice, PxeVice, NotifyVice and PackVice. One shared part, so it looks, reads and works the same everywhere, and a fix in one tool reaches the others.
-
-- **The installed version on the Start page.** A small card at the top of the Start page (Home or Overview, in both layouts) shows the installed version, its build date and whether it is the MSI or the exe, for example "Installed: 3.1.0 (MSI), 16 December 2026".
-- **A check every time PackVice opens.** PackVice asks GitHub for the latest release right after the window is shown, in the background so the start is not slower, and also when an earlier check was recent. While PackVice is open it still checks every 6 hours.
-- **The answer on the card, in plain words:** "Checking for updates…", "Up to date, checked at 08:41", "3.2.0 is ready" with **Update** and **What's new**, "GitHub could not be reached" with **Check again**, or "Updates are managed by your organization". **Check now** is always on the card.
-- **Update looks again on click**, so a release whose files were attached after it was published still installs.
-- **The same rules as today.** Only published releases, no pre-releases or drafts. The setting **Check for updates** and the policy `DisableUpdateCheck` stay in charge. Nothing about you or the PC is sent, only the request for the latest release. No check on the command line, in demo and screenshot runs, as SYSTEM, in Windows PE, during Windows setup or in a task sequence.
+- **Version and updates on the Start page**, the same in every Vice tool: the installed version, how it is installed and its build date, the answer of the update check with Update, What's new and Check now, and a check every time PackVice opens. See CHANGELOG.md.
 
 ## Next
 
