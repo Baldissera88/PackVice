@@ -21,7 +21,7 @@ namespace PackVice
         readonly TextBox details = new TextBox();
         readonly Label empty = new Label();
         readonly ImageList icons = new ImageList();
-        Button change, useDefault, edit, setIcon, checkWinget, export, delete, buildWin, sandbox, publish, openSource, newVersionButton, documentation;
+        Button change, useDefault, edit, setIcon, checkWinget, export, delete, buildWin, sandbox, publish, openSource, newVersionButton, documentation, watch;
         FlatButton headNew;
 
         LibraryStore store;
@@ -103,6 +103,8 @@ namespace PackVice
             documentation = Ui.Button("Documentation", delegate { SaveDocumentation(); });
             publish = Ui.Button("Publish", delegate { ShowPublishMenu(); });
             openSource = Ui.Button("Open source folder", delegate { OpenSource(); });
+            watch = Ui.Button("Watch for updates...", delegate { HandOffSelected(PageIds.Watch, HandoffActions.Open); });
+            watch.Visible = !Policy.IsOn(PolicyNames.DisableUpdateWatch);
 
             TableLayoutPanel top = new TableLayoutPanel();
             top.AutoSize = true;
@@ -142,13 +144,16 @@ namespace PackVice
             right.RowStyles.Add(new RowStyle(SizeType.Percent, 68));
             right.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             right.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            right.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             right.Controls.Add(appTitle, 0, 0);
             right.Controls.Add(appMeta, 0, 1);
             versionList.Margin = new Padding(0, 4, 0, 4);
             right.Controls.Add(versionList, 0, 2);
             right.Controls.Add(details, 0, 3);
             right.Controls.Add(Ui.Row(newVersionButton, edit, setIcon, checkWinget, export, delete), 0, 4);
-            right.Controls.Add(Ui.Row(buildWin, sandbox, documentation, publish, openSource), 0, 5);
+            right.Controls.Add(Ui.Row(buildWin, sandbox, publish, openSource), 0, 5);
+            // A third row, so the buttons fit at 1280 pixels.
+            right.Controls.Add(Ui.Row(documentation, watch), 0, 6);
 
             TableLayoutPanel split = new TableLayoutPanel();
             split.Dock = DockStyle.Fill;
@@ -474,7 +479,7 @@ namespace PackVice
             newVersionButton.Enabled = headNew.Enabled = app;
             edit.Enabled = setIcon.Enabled = export.Enabled = delete.Enabled = app;
             checkWinget.Enabled = app && !string.IsNullOrEmpty(SelectedApp.WingetId) && Services.Http != null && !Policy.IsOn(PolicyNames.DisableWinget);
-            buildWin.Enabled = sandbox.Enabled = documentation.Enabled = ver;
+            buildWin.Enabled = sandbox.Enabled = documentation.Enabled = watch.Enabled = ver;
             publish.Enabled = ver && !Policy.IsOn(PolicyNames.DisableGraphSignIn);
             openSource.Enabled = ver && !string.IsNullOrEmpty(SelectedVersion.SourceFolder);
         }
