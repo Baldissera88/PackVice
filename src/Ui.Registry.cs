@@ -158,7 +158,7 @@ namespace PackVice
     // The ISettingsSection classes that feature packages provide, in the order the Settings page shows them.
     public static class SettingsRegistry
     {
-        public static readonly string[] Sections = { "SignInSettings", "SandboxSettings", "PsadtSettings", "WingetSettings", "LibrarySettings" };
+        public static readonly string[] Sections = { "SignInSettings", "SandboxSettings", "PsadtSettings", "WingetSettings", "LibrarySettings", "ShellMenuSettings" };
 
         // The sections that exist in this build. A missing or broken class is left out.
         public static List<ISettingsSection> Create()

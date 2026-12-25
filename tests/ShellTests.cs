@@ -186,7 +186,7 @@ namespace PackVice.Tests
             try { SettingsRegistry.Create(); }
             catch (Exception ex) { thrown = ex; }
             T.Check(thrown == null, "settings registry: missing section classes do not throw");
-            T.Equal(5, SettingsRegistry.Sections.Length, "settings registry: five sections");
+            T.Equal(6, SettingsRegistry.Sections.Length, "settings registry: six sections");
             T.Equal("SignInSettings", SettingsRegistry.Sections[0], "settings registry: sign-in first");
         }
 

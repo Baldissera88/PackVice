@@ -342,6 +342,28 @@ namespace PackVice
         {
             if (Directory.Exists(path)) source.Text = path;
             else if (path != null && path.EndsWith(".intunewin", StringComparison.OrdinalIgnoreCase)) intunewin.Text = path;
+            else if (path != null && File.Exists(path) && ShellMenu.CanTake(Id, path, false)) OpenSetup(path);
+        }
+
+        // A setup file from File Explorer: its folder, name and commands fill the form. Read off the window thread.
+        void OpenSetup(string path)
+        {
+            Func<string, AppPackage> guess = Services.GuessPackage;
+            AppPackage found = null;
+            Run("Reading " + Path.GetFileName(path), delegate ()
+            {
+                try { if (guess != null) found = guess(path); }
+                catch (Exception ex) { SafeLog("Could not read " + Path.GetFileName(path) + ": " + ex.Message); }
+            }, delegate
+            {
+                if (found == null)
+                {
+                    found = new AppPackage();
+                    found.SourceFolder = Path.GetDirectoryName(Path.GetFullPath(path));
+                    found.SetupFile = Path.GetFileName(path);
+                }
+                Receive(Handoff.ForPackage(HandoffActions.Test, found));
+            });
         }
 
         public override void Receive(Handoff h)

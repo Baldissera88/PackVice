@@ -53,19 +53,109 @@
             <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\PackVice.Project\shell\open\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; &quot;%1&quot;" Type="string" />
             <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\.pvproj" Value="PackVice.Project" Type="string" />
             <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\.pvapp" Value="PackVice.Package" Type="string" />
-            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice" Name="MUIVerb" Value="Open in PackVice" Type="string" />
-            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
-            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; &quot;%1&quot;" Type="string" />
-            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.mst\shell\PackVice" Name="MUIVerb" Value="Open in PackVice" Type="string" />
-            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.mst\shell\PackVice" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
-            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.mst\shell\PackVice\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; &quot;%1&quot;" Type="string" />
-            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice" Name="MUIVerb" Value="Analyze in PackVice" Type="string" />
-            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
-            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; &quot;%1&quot;" Type="string" />
             <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\.intunewin\OpenWithProgids" Name="PackVice.Package" Value="" Type="string" />
             <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\PackVice.Package" Value="PackVice package" Type="string" />
             <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\PackVice.Package\DefaultIcon" Value="[INSTALLDIR]PackViceProject.ico" Type="string" />
             <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\PackVice.Package\shell\open\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; &quot;%1&quot;" Type="string" />
+          </Component>
+          <!-- The right-click menu of File Explorer: a PackVice submenu per file type and for folders. src/ShellMenu.cs is the list,
+               and a test compares it with these values. Only verbs: PackVice never becomes the program of these types.
+               The keys of .msi, .mst and .exe held one flat verb up to 3.1. The old version is removed after the install and
+               shares the Registration component, so its values would stay: they are deleted here, before the new ones are written.
+               wixl cannot read RemoveRegistryKey, so for wixl (-D Wixl=1) patch_msi.sh adds the same rows. -->
+          <Component Id="ShellMenu" Guid="C4E1B7A9-5D23-4F68-8B0A-91E6D3F27C54" Win64="yes">
+<?ifndef var.Wixl ?>
+            <RemoveRegistryKey Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice" Action="removeOnInstall" />
+            <RemoveRegistryKey Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.mst\shell\PackVice" Action="removeOnInstall" />
+            <RemoveRegistryKey Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice" Action="removeOnInstall" />
+<?endif ?>
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice" Name="MUIVerb" Value="PackVice" Type="string" KeyPath="yes" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice" Name="SubCommands" Value="" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice\shell\01-editor" Name="MUIVerb" Value="Open in the MSI editor" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice\shell\01-editor" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice\shell\01-editor\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; --to msi-editor &quot;%1&quot;" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice\shell\02-analyze" Name="MUIVerb" Value="Analyze" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice\shell\02-analyze" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice\shell\02-analyze\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; --to analyze &quot;%1&quot;" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice\shell\03-check" Name="MUIVerb" Value="Run checks" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice\shell\03-check" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice\shell\03-check\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; --to msi-compare &quot;%1&quot;" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice\shell\04-intune" Name="MUIVerb" Value="Make an Intune package" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice\shell\04-intune" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice\shell\04-intune\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; --to intune-package &quot;%1&quot;" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice\shell\05-sandbox" Name="MUIVerb" Value="Test in Sandbox" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice\shell\05-sandbox" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.msi\shell\PackVice\shell\05-sandbox\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; --to sandbox &quot;%1&quot;" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.mst\shell\PackVice" Name="MUIVerb" Value="PackVice" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.mst\shell\PackVice" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.mst\shell\PackVice" Name="SubCommands" Value="" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.mst\shell\PackVice\shell\01-editor" Name="MUIVerb" Value="Open in the MSI editor" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.mst\shell\PackVice\shell\01-editor" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.mst\shell\PackVice\shell\01-editor\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; --to msi-editor &quot;%1&quot;" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice" Name="MUIVerb" Value="PackVice" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice" Name="SubCommands" Value="" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice\shell\01-analyze" Name="MUIVerb" Value="Analyze" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice\shell\01-analyze" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice\shell\01-analyze\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; --to analyze &quot;%1&quot;" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice\shell\02-wrap" Name="MUIVerb" Value="Wrap in an MSI" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice\shell\02-wrap" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice\shell\02-wrap\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; --to build-msi &quot;%1&quot;" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice\shell\03-intune" Name="MUIVerb" Value="Make an Intune package" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice\shell\03-intune" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice\shell\03-intune\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; --to intune-package &quot;%1&quot;" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice\shell\04-sandbox" Name="MUIVerb" Value="Test in Sandbox" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice\shell\04-sandbox" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice\shell\04-sandbox\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; --to sandbox &quot;%1&quot;" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice\shell\05-resources" Name="MUIVerb" Value="Edit version and icon" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice\shell\05-resources" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice\shell\05-resources\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; --to exe-resources &quot;%1&quot;" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice\shell\06-sign" Name="MUIVerb" Value="Sign" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice\shell\06-sign" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.exe\shell\PackVice\shell\06-sign\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; --to sign &quot;%1&quot;" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.ps1\shell\PackVice" Name="MUIVerb" Value="PackVice" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.ps1\shell\PackVice" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.ps1\shell\PackVice" Name="SubCommands" Value="" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.ps1\shell\PackVice\shell\01-script" Name="MUIVerb" Value="Make an EXE or MSI" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.ps1\shell\PackVice\shell\01-script" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.ps1\shell\PackVice\shell\01-script\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; --to script &quot;%1&quot;" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.ps1\shell\PackVice\shell\02-sign" Name="MUIVerb" Value="Sign" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.ps1\shell\PackVice\shell\02-sign" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.ps1\shell\PackVice\shell\02-sign\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; --to sign &quot;%1&quot;" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.bat\shell\PackVice" Name="MUIVerb" Value="PackVice" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.bat\shell\PackVice" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.bat\shell\PackVice" Name="SubCommands" Value="" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.bat\shell\PackVice\shell\01-script" Name="MUIVerb" Value="Make an EXE or MSI" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.bat\shell\PackVice\shell\01-script" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.bat\shell\PackVice\shell\01-script\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; --to script &quot;%1&quot;" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.cmd\shell\PackVice" Name="MUIVerb" Value="PackVice" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.cmd\shell\PackVice" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.cmd\shell\PackVice" Name="SubCommands" Value="" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.cmd\shell\PackVice\shell\01-script" Name="MUIVerb" Value="Make an EXE or MSI" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.cmd\shell\PackVice\shell\01-script" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.cmd\shell\PackVice\shell\01-script\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; --to script &quot;%1&quot;" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.vbs\shell\PackVice" Name="MUIVerb" Value="PackVice" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.vbs\shell\PackVice" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.vbs\shell\PackVice" Name="SubCommands" Value="" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.vbs\shell\PackVice\shell\01-script" Name="MUIVerb" Value="Make an EXE or MSI" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.vbs\shell\PackVice\shell\01-script" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.vbs\shell\PackVice\shell\01-script\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; --to script &quot;%1&quot;" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.intunewin\shell\PackVice" Name="MUIVerb" Value="PackVice" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.intunewin\shell\PackVice" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.intunewin\shell\PackVice" Name="SubCommands" Value="" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.intunewin\shell\PackVice\shell\01-open" Name="MUIVerb" Value="Open in PackVice" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.intunewin\shell\PackVice\shell\01-open" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\SystemFileAssociations\.intunewin\shell\PackVice\shell\01-open\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; --to intune-package &quot;%1&quot;" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\Directory\shell\PackVice" Name="MUIVerb" Value="PackVice" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\Directory\shell\PackVice" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\Directory\shell\PackVice" Name="SubCommands" Value="" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\Directory\shell\PackVice\shell\01-intune" Name="MUIVerb" Value="Make an Intune package" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\Directory\shell\PackVice\shell\01-intune" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\Directory\shell\PackVice\shell\01-intune\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; --to intune-package &quot;%1&quot;" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\Directory\shell\PackVice\shell\02-build" Name="MUIVerb" Value="Build an MSI from this folder" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\Directory\shell\PackVice\shell\02-build" Name="Icon" Value="[INSTALLDIR]PackVice.exe" Type="string" />
+            <RegistryValue Root="HKLM" Key="SOFTWARE\Classes\Directory\shell\PackVice\shell\02-build\command" Value="&quot;[INSTALLDIR]PackVice.exe&quot; --to build-msi &quot;%1&quot;" Type="string" />
           </Component>
         </Directory>
       </Directory>
@@ -78,6 +168,7 @@
       <ComponentRef Id="PackViceExe" />
       <ComponentRef Id="ProjectIcon" />
       <ComponentRef Id="Registration" />
+      <ComponentRef Id="ShellMenu" />
     </Feature>
   </Product>
 </Wix>

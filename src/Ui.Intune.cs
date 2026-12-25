@@ -93,8 +93,33 @@ namespace PackVice
 
         public override void Open(string p)
         {
+            // A folder or a setup file is something to package; anything else is an .intunewin to look into.
+            if (Directory.Exists(p)) { StartFrom(p, null); return; }
+            if (!p.EndsWith(".intunewin", StringComparison.OrdinalIgnoreCase) && ShellMenu.CanTake(Id, p, false) && File.Exists(p))
+            {
+                StartFrom(Path.GetDirectoryName(Path.GetFullPath(p)), p);
+                return;
+            }
             package.Text = p;
             extractTo.Text = Path.Combine(Path.GetDirectoryName(p), Path.GetFileNameWithoutExtension(p) + "-extracted");
+        }
+
+        // The create card starts over with this source folder, and with the setup file when there is one.
+        void StartFrom(string folder, string setupPath)
+        {
+            package0 = null;
+            madePackage = null;
+            install.Text = uninstall.Text = productCode.Text = detectFile.Text = setup.Text = "";
+            if (setupPath != null)
+            {
+                PrefillSetup(setupPath);
+                FillFromSetup();
+                return;
+            }
+            string full = Path.GetFullPath(folder);
+            source.Text = full;
+            outFolder.Text = Path.Combine(Path.GetDirectoryName(full.TrimEnd('\\', '/')) ?? full, "Intune");
+            Log("Choose the setup file in " + full + ".");
         }
 
         public override void Receive(Handoff h)

@@ -93,6 +93,7 @@ namespace PackVice
                 if (!ShowPage(start, null, true, null) && start != PageIds.Analyze) ShowPage(PageIds.Analyze, null, true, null);
                 if (this.options.Compare != null) ShowPage(PageIds.MsiCompare, null, true, Handoff.ForPaths(HandoffActions.Compare, this.options.Compare));
                 else if (this.options.Check != null) ShowPage(PageIds.MsiCompare, null, true, Handoff.ForPaths(HandoffActions.Check, new string[] { this.options.Check }));
+                else if (this.options.To != null) OpenOn(this.options.To, this.options.ToPath);
                 else if (this.options.Paths.Length > 0) OpenPath(this.options.Paths[0]);
                 CheckUpgraded();
                 CheckFileTypes();
@@ -106,7 +107,7 @@ namespace PackVice
         string StartPage()
         {
             if (PageRegistry.Find(options.Page) != null) return options.Page;
-            if (options.Paths.Length > 0 || options.Compare != null || options.Check != null) return PageIds.Home;
+            if (options.Paths.Length > 0 || options.To != null || options.Compare != null || options.Check != null) return PageIds.Home;
             if (!IsShot && Settings.Get(PrefKeys.StartPage, "home") == "last")
             {
                 string last = Settings.Get(PrefKeys.LastPage);
@@ -362,6 +363,27 @@ namespace PackVice
             }
         }
 
+        // --to: the page is named. When it cannot take the file, the Activity panel says so and the usual page opens it.
+        void OpenOn(string pageId, string path)
+        {
+            if (string.IsNullOrEmpty(path)) return;
+            try
+            {
+                bool folder = Directory.Exists(path);
+                if (!folder && !File.Exists(path)) { Note("Not found: " + path); return; }
+                PageInfo info = PageRegistry.Find(pageId);
+                string kind = folder ? "a folder" : Path.GetExtension(path).Length == 0 ? "a file without an extension" : "a " + Path.GetExtension(path).ToLowerInvariant() + " file";
+                if (info == null) Note("There is no page \"" + pageId + "\", so " + Path.GetFileName(path) + " opens on its usual page.");
+                else if (!ShellMenu.CanTake(pageId, path, folder)) Note(info.Title + " cannot open " + kind + ", so " + Path.GetFileName(path) + " opens on its usual page.");
+                else if (ShowPage(pageId, null, true, ShellMenu.HandoffFor(pageId, path))) { AddRecent(path, pageId); return; }
+                OpenPath(path);
+            }
+            catch (Exception ex)
+            {
+                Log("Error: " + ex.Message);
+            }
+        }
+
         void OpenDialog()
         {
             using (OpenFileDialog d = new OpenFileDialog())
@@ -574,7 +596,7 @@ namespace PackVice
         void FirstRun()
         {
             if (IsShot || closing || IsDisposed) return;
-            if (options.Paths.Length > 0 || options.Compare != null || options.Check != null) return;
+            if (options.Paths.Length > 0 || options.To != null || options.Compare != null || options.Check != null) return;
             string seen = Settings.Get(PrefKeys.WelcomeSeen);
             if (seen != null && !Updates.IsNewer("3.0.0", seen)) return;
             ShowWelcome(Telemetry.CanAsk);

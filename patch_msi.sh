@@ -1,6 +1,7 @@
 #!/bin/sh
 # wixl writes 8.3 names only. This adds the long names to the Directory, File and Shortcut tables,
-# and adds what wixl leaves out of PackVice.wxs: closing a running PackVice before an upgrade.
+# and adds what wixl leaves out of PackVice.wxs: closing a running PackVice before an upgrade, and deleting the
+# right-click keys of an earlier version (RemoveRegistryKey).
 set -e
 msi="$1"
 [ -f "$msi" ] || { echo "Usage: $0 <PackVice.msi>" >&2; exit 2; }
@@ -65,11 +66,24 @@ def sec(c):
     if c[0] == 'SecureCustomProperties' and 'QUIETCLOSE' not in c[1].split(';'): c[1] = c[1] + ';QUIETCLOSE'
     return '\t'.join(c)
 patch('Property', sec)
+
+# wixl cannot read RemoveRegistryKey, so the RemoveRegistry table is written here: Name "-" deletes the key with all
+# under it when the component is installed. RemoveRegistryValues runs before WriteRegistryValues.
+rows = ['RemoveRegistry\tRoot\tKey\tName\tComponent_', 's72\ti2\tl255\tL255\ts72', 'RemoveRegistry\tRemoveRegistry']
+for ext in ('msi', 'mst', 'exe'):
+    rows.append('\t'.join(['OldVerb_' + ext, '2', 'SOFTWARE\\Classes\\SystemFileAssociations\\.' + ext + '\\shell\\PackVice', '-', 'ShellMenu']))
+with open('RemoveRegistry.idt', 'w', newline='') as fh:
+    fh.write('\r\n'.join(rows) + '\r\n')
 PY
-msibuild "$msi" -i Directory.idt File.idt Shortcut.idt CustomAction.idt InstallExecuteSequence.idt Property.idt
+msibuild "$msi" -i Directory.idt File.idt Shortcut.idt CustomAction.idt InstallExecuteSequence.idt Property.idt RemoveRegistry.idt
 # Stop when the MSI does not hold the command and the condition: a release must never go out with another one.
 msiinfo export "$msi" CustomAction | grep -qF '"[System64Folder]taskkill.exe" /F /IM PackVice.exe' || { echo "ClosePackVice is not in $msi." >&2; exit 1; }
 msiinfo export "$msi" InstallExecuteSequence | grep -q '^ClosePackVice.NOT REINSTALL AND NOT QUIETCLOSE.1501' || { echo "ClosePackVice has no condition in $msi." >&2; exit 1; }
 # The action runs in SystemFolder, so that folder must be in the Directory table: without it Windows Installer stops the
 # install with 1603 (error 2732) as soon as the action comes up.
 msiinfo export "$msi" Directory | grep -q '^SystemFolder	' || { echo "SystemFolder is not in the Directory table of $msi." >&2; exit 1; }
+# The old flat verbs must be deleted on an upgrade, or they stay beside the new submenu.
+for ext in msi mst exe; do
+    msiinfo export "$msi" RemoveRegistry | grep -qF "	2	SOFTWARE\\Classes\\SystemFileAssociations\\.$ext\\shell\\PackVice	-	ShellMenu" || { echo "The old .$ext right-click key is not removed by $msi." >&2; exit 1; }
+done
+msiinfo export "$msi" InstallExecuteSequence | grep -q '^RemoveRegistryValues	' || { echo "RemoveRegistryValues is not in the sequence of $msi." >&2; exit 1; }

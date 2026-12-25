@@ -16,6 +16,8 @@ namespace PackVice
         public string[] Compare;
         // --check <file.msi>: Compare and check, Checks tab.
         public string Check;
+        // --to <page id> <path>: open the file or folder on that page (the right-click menu of File Explorer).
+        public string To, ToPath;
         // --theme <name>: this run only.
         public string Theme;
         // --fold: the sidebar starts folded (this run only).
@@ -31,7 +33,7 @@ namespace PackVice
         // Options that were not understood, each with the reason.
         public readonly List<string> Ignored = new List<string>();
 
-        static readonly string[] WithValue = { "--page", "--theme", "--size", "--shot", "--scale", "--select", "--check" };
+        static readonly string[] WithValue = { "--page", "--theme", "--size", "--shot", "--scale", "--select", "--check", "--to" };
 
         // A sentence about the ignored options, or null.
         public string IgnoredNote()
@@ -64,6 +66,12 @@ namespace PackVice
                 else if (low == "--select" && more) o.Select = args[++i];
                 else if (low == "--check" && more) o.Check = args[++i];
                 else if (low == "--compare" && more && i + 2 < args.Length && !IsOption(args[i + 2])) { o.Compare = new string[] { args[i + 1], args[i + 2] }; i += 2; }
+                else if (low == "--to" && more && i + 2 < args.Length && !IsOption(args[i + 2])) { o.To = args[i + 1].ToLowerInvariant(); o.ToPath = args[i + 2].Trim('"'); i += 2; }
+                else if (low == "--to")
+                {
+                    // Its one value is not taken for a file name.
+                    o.Ignored.Add(more ? a + " " + args[++i] + " (needs a page and a file)" : a + " (needs a page and a file)");
+                }
                 else if (low == "--size" && more)
                 {
                     string v = args[++i];
