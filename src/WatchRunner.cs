@@ -67,7 +67,16 @@ namespace PackVice
         public WatchRunner(LibraryStore store)
         {
             Store = store;
-            Catalog = delegate () { return new GitHubCatalog(Http); };
+            Catalog = DefaultCatalog;
+        }
+
+        // Like the Winget page: the index names the newest version also when GitHub allows no more requests.
+        IWingetCatalog DefaultCatalog()
+        {
+            if (Http == null) throw new WingetException("Downloads are not available in this build.");
+            GitHubCatalog github = new GitHubCatalog(Http);
+            IndexCatalog index = new IndexCatalog(Http, github, IndexCatalog.DefaultFolder(), Settings.GetInt(PrefKeys.WingetIndexMaxAgeHours, 24, 1, 720));
+            return index.Load(false, null, job.Cancel) ? (IWingetCatalog)index : github;
         }
 
         public static bool AllowUnhashed
