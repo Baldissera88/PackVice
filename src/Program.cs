@@ -38,6 +38,12 @@ namespace PackVice
             AppDomain.CurrentDomain.UnhandledException += delegate (object sender, UnhandledExceptionEventArgs e)
             {
                 Exception ex = e.ExceptionObject as Exception;
+                // A command line run shows no window.
+                if (Cli.Running)
+                {
+                    Console.Error.WriteLine(ex != null ? ex.Message : "Unknown error");
+                    Environment.Exit(CliExit.Failed);
+                }
                 Telemetry.Crash(ex);
                 MessageBox.Show(ex != null ? ex.ToString() : "Unknown error", AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Error);
             };
@@ -46,6 +52,12 @@ namespace PackVice
             {
                 try { Application.EnableVisualStyles(); } catch (InvalidOperationException) { }
                 Environment.ExitCode = UpdateHelper.Apply(args);
+                return;
+            }
+            // The command line. PackVice.com, the console build, never opens a window.
+            if (Cli.ConsoleBuild || Cli.IsCommand(args))
+            {
+                Environment.ExitCode = Cli.Main(args);
                 return;
             }
             Options = StartOptions.Parse(args);

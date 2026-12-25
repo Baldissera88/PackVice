@@ -29,12 +29,14 @@ namespace PackVice
         public const string IntunePackage = "intune-package";
         public const string Sandbox = "sandbox";
         public const string Publish = "publish";
+        public const string Capture = "capture";
+        public const string Watch = "watch";
         public const string Settings = "settings";
 
         public static readonly string[] All =
         {
-            Home, Library, Analyze, InstalledApps, Winget, MsiEditor, MsiCompare, BuildMsi, Script, Resources, Psadt, Sign,
-            IntunePackage, Sandbox, Publish, Settings
+            Home, Library, Analyze, InstalledApps, Winget, MsiEditor, MsiCompare, BuildMsi, Capture, Script, Resources, Psadt, Sign,
+            IntunePackage, Sandbox, Publish, Watch, Settings
         };
     }
 
@@ -210,6 +212,22 @@ namespace PackVice
         public const string WingetIndexMaxAgeHours = "WingetIndexMaxAgeHours";
         public const string DownloadFolder = "DownloadFolder";
         public const string LibraryFolder = "LibraryFolder";
+        // Test environments and the test gate
+        public const string TestEnvironment = "TestEnvironment";
+        public const string HyperVVm = "HyperVVm";
+        public const string HyperVCheckpoint = "HyperVCheckpoint";
+        public const string HyperVUser = "HyperVUser";
+        public const string HyperVRevertAfter = "HyperVRevertAfter";
+        public const string PublishWithoutTest = "PublishWithoutTest";
+        // Blueprints and capture
+        public const string ActiveBlueprint = "ActiveBlueprint";
+        public const string CaptureExclusions = "CaptureExclusions";
+        public const string CaptureInteractive = "CaptureInteractive";
+        // Automation and the update watch
+        public const string WatchAllowUnhashed = "WatchAllowUnhashed";
+        public const string AppSignInTenant = "AppSignInTenant";
+        public const string AppSignInClientId = "AppSignInClientId";
+        public const string AppSignInMethod = "AppSignInMethod";
     }
 
     // Value names under HKLM\SOFTWARE\Policies\PackVice (policy/PackVice.admx). Read them with Policy (Settings.cs, WP1).
@@ -226,6 +244,13 @@ namespace PackVice
         public const string LibraryFolder = "LibraryFolder";             // string: fixed library folder (shared)
         public const string DisableSandboxNetworking = "DisableSandboxNetworking"; // DWORD 1
         public const string BlockHashMismatch = "BlockWingetHashMismatch"; // DWORD 1: a winget download that differs from the manifest is always deleted
+        public const string TestGate = "TestGate";                       // DWORD 1: publish always needs a passed test; 0: users may turn that off
+        public const string DisableHyperV = "DisableHyperV";             // DWORD 1
+        public const string BlueprintFolder = "BlueprintFolder";         // string: fixed blueprint folder (shared)
+        public const string Blueprint = "Blueprint";                     // string: the blueprint everyone uses
+        public const string DisableUpdateWatch = "DisableUpdateWatch";   // DWORD 1: Update watch page hidden
+        public const string DisableAppSignIn = "DisableAppSignIn";       // DWORD 1: no sign-in as an app
+        public const string AllowUnhashedDownloads = "AllowUnhashedDownloads"; // DWORD 1: the update watch may use a download without a hash
     }
 
     // Names of the anonymous usage counters. Count them with Usage.Count. Never put a file, app, tenant or computer name in a counter.
@@ -264,6 +289,18 @@ namespace PackVice
         public const string WingetDownload = "winget_download";
         public const string LibrarySave = "library_save";
         public const string LibraryNewVersion = "library_new_version";
+        public const string HyperVRun = "hyperv_run";
+        public const string GateBlocked = "gate_blocked";
+        public const string GateOverride = "gate_override";
+        public const string CaptureRun = "capture_run";
+        public const string CaptureMsi = "capture_msi";
+        public const string MsixBuild = "msix_build";
+        public const string BlueprintApply = "blueprint_apply";
+        public const string DocSave = "doc_save";
+        public const string WatchRun = "watch_run";
+        public const string WatchPublish = "watch_publish";
+        public const string CliRun = "cli_run";
+        public const string AppSignIn = "signin_app";
     }
 
     // Counts a usage counter when usage data is on. WP1 sets Counter at start-up (Telemetry.Count); null in tests.

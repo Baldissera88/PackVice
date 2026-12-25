@@ -186,7 +186,7 @@ namespace PackVice.Tests
             try { SettingsRegistry.Create(); }
             catch (Exception ex) { thrown = ex; }
             T.Check(thrown == null, "settings registry: missing section classes do not throw");
-            T.Equal(6, SettingsRegistry.Sections.Length, "settings registry: six sections");
+            T.Equal(11, SettingsRegistry.Sections.Length, "settings registry: eleven sections");
             T.Equal("SignInSettings", SettingsRegistry.Sections[0], "settings registry: sign-in first");
         }
 
@@ -222,9 +222,11 @@ namespace PackVice.Tests
             SidebarFit.Fit(900, 1f, out row, out labels, out scrolls);
             T.Check(row == 36 && labels && !scrolls, "fit 900: 36 px rows, labels, no scroll (" + row + ")");
             SidebarFit.Fit(768, 1f, out row, out labels, out scrolls);
-            T.Check(row == 32 && labels && !scrolls, "fit 768: 32 px rows, labels, no scroll (" + row + ")");
+            T.Check(row == 28 && labels && !scrolls, "fit 768: 28 px rows, labels, no scroll (" + row + ")");
             SidebarFit.Fit(600, 1f, out row, out labels, out scrolls);
-            T.Check(row == 28 && !labels && !scrolls, "fit 600: 28 px rows, no labels, no scroll (" + row + ")");
+            T.Check(row == 28 && !labels && scrolls, "fit 600: 28 px rows, no labels, the list scrolls (" + row + ")");
+            SidebarFit.Fit(650, 1f, out row, out labels, out scrolls);
+            T.Check(row == 28 && !labels && !scrolls, "fit 650: 28 px rows, no labels, no scroll (" + row + ")");
             SidebarFit.Fit(500, 1f, out row, out labels, out scrolls);
             T.Check(row == 28 && !labels && scrolls, "fit 500: 28 px rows, no labels, the list scrolls");
             SidebarFit.Fit(768, 1f, true, out row, out labels, out scrolls);

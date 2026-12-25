@@ -389,9 +389,9 @@ namespace PackVice
             using (OpenFileDialog d = new OpenFileDialog())
             {
                 d.Title = "Open";
-                d.Filter = "Everything PackVice opens|*.msi;*.mst;*.exe;*.dll;*.intunewin;*.pvproj;*.pvapp;*.ps1;*.bat;*.cmd;*.vbs;*.js;*.wsf;*.py|" +
+                d.Filter = "Everything PackVice opens|*.msi;*.mst;*.exe;*.dll;*.intunewin;*.pvproj;*.pvapp;*.msix;*.appx;*.pvcap;*.pvblueprint;*.ps1;*.bat;*.cmd;*.vbs;*.js;*.wsf;*.py|" +
                     "MSI and MST files|*.msi;*.mst|Programs|*.exe;*.dll|Intune packages|*.intunewin|Scripts|*.ps1;*.bat;*.cmd;*.vbs;*.js;*.wsf;*.py|" +
-                    "PackVice projects and apps|*.pvproj;*.pvapp|All files|*.*";
+                    "MSIX and APPX packages|*.msix;*.appx|PackVice projects, apps, captures and blueprints|*.pvproj;*.pvapp;*.pvcap;*.pvblueprint|All files|*.*";
                 if (d.ShowDialog(this) == DialogResult.OK) OpenPath(d.FileName);
             }
         }

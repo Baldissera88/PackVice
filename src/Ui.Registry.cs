@@ -48,6 +48,8 @@ namespace PackVice
                 "Compare two MSI files, or check one for common problems.", "diff differences validate checks"),
             new PageInfo(PageIds.BuildMsi, "Build MSI", PageGroups.Build, "BuildMsiPage", Glyph.Build, "Alt+7", null,
                 "Package files, an installer EXE or a script as a clean MSI.", "wrap package wix upgrade"),
+            new PageInfo(PageIds.Capture, "Capture an install", PageGroups.Build, "CapturePage", Glyph.Follow, null, null,
+                "Watch a setup run in a test machine and make an MSI or MSIX of what it changed.", "repackage repackager snapshot msix pvcap"),
             new PageInfo(PageIds.Script, "Script to EXE / MSI", PageGroups.Build, "ScriptPage", Glyph.Code, null, null,
                 "Turn a script into an EXE, or into an MSI that runs it.", "powershell ps1 bat cmd vbs compile"),
             new PageInfo(PageIds.Resources, "EXE version and icon", PageGroups.Build, "ResourcesPage", Glyph.Image, null, null,
@@ -62,6 +64,8 @@ namespace PackVice
                 "Install and uninstall an app in Windows Sandbox and see what happened.", "wsb test install uninstall verify"),
             new PageInfo(PageIds.Publish, "Publish to Intune", PageGroups.Intune, "PublishPage", Glyph.Cloud, "Alt+9", PolicyNames.DisableGraphSignIn,
                 "Upload a package to Intune as a new app, an update or a replacement.", "graph upload tenant assign supersede"),
+            new PageInfo(PageIds.Watch, "Update watch", PageGroups.Intune, "WatchPage", Glyph.Watch, null, PolicyNames.DisableUpdateWatch,
+                "Look for new versions of your apps, test them and publish them in rings.", "update watch new version automatic pilot winget github schedule"),
             new PageInfo(PageIds.Settings, "Settings", PageGroups.Bottom, "SettingsPage", Glyph.Gear, "Ctrl+,", null,
                 "Look, files, updates, privacy and the settings of each tool.", "options preferences theme policy")
         };
@@ -150,6 +154,9 @@ namespace PackVice
             if (ext == ".msi" || ext == ".mst") return PageIds.MsiEditor;
             if (ext == ".intunewin") return PageIds.IntunePackage;
             if (ext == ".pvapp") return PageIds.Library;
+            if (ext == ".msix" || ext == ".appx") return PageIds.Analyze;
+            if (ext == ".pvcap") return PageIds.Capture;
+            if (ext == ".pvblueprint") return PageIds.Settings;
             if (ScriptCompiler.IsScript(p)) return PageIds.Script;
             return PageIds.Analyze;
         }
@@ -158,7 +165,8 @@ namespace PackVice
     // The ISettingsSection classes that feature packages provide, in the order the Settings page shows them.
     public static class SettingsRegistry
     {
-        public static readonly string[] Sections = { "SignInSettings", "SandboxSettings", "PsadtSettings", "WingetSettings", "LibrarySettings", "ShellMenuSettings" };
+        public static readonly string[] Sections = { "SignInSettings", "SandboxSettings", "PsadtSettings", "WingetSettings", "LibrarySettings", "ShellMenuSettings",
+            "HyperVSettings", "TestGateSettings", "BlueprintSettings", "CaptureSettings", "AutomationSettings" };
 
         // The sections that exist in this build. A missing or broken class is left out.
         public static List<ISettingsSection> Create()

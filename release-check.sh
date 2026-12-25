@@ -22,6 +22,8 @@ wxs=$(sed -n 's/^ *Version="\([^"]*\)".*/\1/p' PackVice.wxs | head -n 1)
 [ "$wxs" = "$asm" ] || fail "PackVice.wxs has $wxs, src/AssemblyInfo.cs has $asm. Run ./bump.sh."
 file=$(sed -n 's/.*DefaultVersion="\([^"]*\)".*/\1/p' PackVice.wxs | head -n 1)
 [ "$file" = "$asm.0" ] || fail "the File in PackVice.wxs has DefaultVersion $file, not $asm.0."
+other=$(sed -n 's/.*DefaultVersion="\([^"]*\)".*/\1/p' PackVice.wxs | grep -v -x -F "$asm.0" || true)
+[ -z "$other" ] || fail "a File in PackVice.wxs has DefaultVersion $other, not $asm.0."
 badge=$(sed -n 's/.*alt="Version \([^"]*\)".*/\1/p' README.md | head -n 1)
 [ "$badge" = "$asm" ] || fail "the version badge in README.md says $badge, the version is $asm."
 code=$(sed -n 's/.*<Product Id="\([^"]*\)".*/\1/p' PackVice.wxs | head -n 1)
@@ -91,6 +93,9 @@ echo "No tracked file has a word from the list."
 
 if [ "$1" != "--no-tests" ]; then
   ./build.sh
+  # PackVice.com is not a release file of its own (it ships inside the MSI), but it must build and run.
+  [ -f PackVice.com ] || fail "PackVice.com was not built."
+  mono PackVice.com --version | grep -qF "PackVice $asm" || fail "PackVice.com --version does not say $asm."
   ./tests/run.sh
 fi
 echo "release-check: all checks passed for PackVice $asm."

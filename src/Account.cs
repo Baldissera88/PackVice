@@ -281,7 +281,7 @@ namespace PackVice
 
     // The Entra sign-in of this run. Tokens stay in memory. With Stay signed in, the refresh token is also saved
     // encrypted for this Windows user. Safe to call from several threads.
-    public sealed class Account
+    public sealed class Account : ITokenSource
     {
         static readonly object Gate = new object();
         static Account current;

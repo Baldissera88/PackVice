@@ -185,13 +185,24 @@ namespace PackVice
         }
     }
 
+    // Where GraphClient gets its token: the signed-in account, or an app sign-in.
+    public interface ITokenSource
+    {
+        // A token that is still valid. Throws GraphException when there is none.
+        string AccessToken();
+        // Makes the next AccessToken() get a new one (after a 401).
+        void ExpireAccessToken();
+        string TenantId { get; }
+        string Upn { get; }
+    }
+
     // Microsoft Graph with the token of the signed-in account. The token goes only to graph.microsoft.com over HTTPS and
     // no call follows a redirect. 401 renews the token once; 429, 502, 503 and 504 are tried again within Retry.BudgetSeconds.
     public sealed class GraphClient : IGraphClient
     {
         public const string Root = "https://" + NetSafety.GraphHost;
 
-        readonly Account account;
+        readonly ITokenSource account;
         readonly Random rng = new Random();
 
         // One line per call: method, path without query values, status and request id. Set by the page.
@@ -202,7 +213,9 @@ namespace PackVice
         // The wait between tries. Tests replace it.
         internal Action<TimeSpan, CancellationToken> Pause;
 
-        public GraphClient(Account account)
+        public GraphClient(Account account) : this((ITokenSource)account) { }
+
+        public GraphClient(ITokenSource account)
         {
             if (account == null) throw new ArgumentNullException("account");
             this.account = account;

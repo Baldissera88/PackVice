@@ -6,6 +6,7 @@
     <stringTable>
       <string id="PackVice">PackVice</string>
       <string id="SUPPORTED_PackVice_3_0">PackVice 3.0.0 or later</string>
+      <string id="SUPPORTED_PackVice_4_0">PackVice 4.0.0 or later</string>
       <string id="DisableUpdateCheck">Turn off the update check</string>
       <string id="DisableUpdateCheck_Help">PackVice checks GitHub at every start and every 6 hours for a newer version and says so on Home and in the Activity strip when one is available. The user can install the new version from PackVice: it is downloaded from GitHub, checked against the SHA-256 checksums of the release and run. Nothing about the user or the files is sent.
 
@@ -68,6 +69,48 @@ If you disable or do not configure this policy, users choose under Settings &gt;
 If you enable this policy, a download that does not match the SHA256 in the manifest is always deleted. The user can only choose Delete it, and the window says that it is blocked by policy.
 
 If you disable or do not configure this policy, the user can keep a validly signed file that differs from the manifest.</string>
+      <string id="TestGate">Require a passed test before publishing</string>
+      <string id="TestGate_Help">PackVice can publish a package to Intune only when this exact package has passed a test: it installed, the detection rule found it, it uninstalled and the rule no longer found it.
+
+If you enable this policy, a passed test is always required, and users cannot publish without one.
+
+If you disable or do not configure this policy, a passed test is required by default, and users may allow publishing without one under Settings &gt; Test before publish.</string>
+      <string id="DisableHyperV">Turn off testing in Hyper-V</string>
+      <string id="DisableHyperV_Help">Packages can be tested in Windows Sandbox or in a Hyper-V virtual machine on the same PC.
+
+If you enable this policy, PackVice does not use Hyper-V, and only Windows Sandbox can be chosen.
+
+If you disable or do not configure this policy, users can choose a virtual machine under Settings &gt; Hyper-V.</string>
+      <string id="BlueprintFolder">Blueprint folder</string>
+      <string id="BlueprintFolder_Help">Blueprints are saved company defaults for new packages. Use this policy to fix the folder they are read from, for example a share that a team uses together.
+
+If you enable this policy, PackVice uses this folder.
+
+If you disable or do not configure this policy, the blueprints are in the Blueprints folder of the library, and otherwise under %APPDATA%\PackVice\Blueprints.</string>
+      <string id="Blueprint">Blueprint that everyone uses</string>
+      <string id="Blueprint_Help">The name of one blueprint that is used for new packages.
+
+If you enable this policy, PackVice uses this blueprint, and users cannot choose another one.
+
+If you disable or do not configure this policy, users choose the blueprint.</string>
+      <string id="DisableUpdateWatch">Turn off the update watch</string>
+      <string id="DisableUpdateWatch_Help">The update watch looks for new versions of the apps in the library, tests them and can publish them to Intune.
+
+If you enable this policy, the Update watch page is not shown and no app is watched, also not by a scheduled task.
+
+If you disable or do not configure this policy, users can set up the update watch.</string>
+      <string id="DisableAppSignIn">Turn off the sign-in as an app</string>
+      <string id="DisableAppSignIn_Help">For scheduled and command line use, PackVice can sign in to Intune as an app registration, with a client secret or a certificate and without a user.
+
+If you enable this policy, PackVice does not sign in as an app and saves no secret for it.
+
+If you disable or do not configure this policy, users can set up a sign-in as an app.</string>
+      <string id="AllowUnhashedDownloads">Allow the update watch to use a download without a hash</string>
+      <string id="AllowUnhashedDownloads_Help">The update watch checks every new installer against the hash that the source publishes. A release without a hash is stopped.
+
+If you enable this policy, PackVice may use a download that has no published hash. It cannot then tell that the file is the one the vendor released.
+
+If you disable or do not configure this policy, such a download is stopped unless the user allows it in the settings of the update watch.</string>
     </stringTable>
     <presentationTable>
       <presentation id="GraphClientId">
@@ -83,6 +126,16 @@ If you disable or do not configure this policy, the user can keep a validly sign
       <presentation id="LibraryFolder">
         <textBox refId="LibraryFolder">
           <label>Folder</label>
+        </textBox>
+      </presentation>
+      <presentation id="BlueprintFolder">
+        <textBox refId="BlueprintFolder">
+          <label>Folder</label>
+        </textBox>
+      </presentation>
+      <presentation id="Blueprint">
+        <textBox refId="Blueprint">
+          <label>Blueprint name</label>
         </textBox>
       </presentation>
     </presentationTable>

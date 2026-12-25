@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Builds PackVice on Windows: PackVice.exe and, with -Msi, PackVice.msi.
+    Builds PackVice on Windows: PackVice.exe, PackVice.com and, with -Msi, PackVice.msi.
 
 .DESCRIPTION
     Uses the C# compiler that ships with .NET Framework 4.x, so no SDK or Visual Studio is needed.
@@ -36,19 +36,27 @@ $refs = 'System.dll', 'System.Core.dll', 'System.Xml.dll', 'System.Data.dll', 'S
         'System.IO.Compression.dll', 'System.IO.Compression.FileSystem.dll'
 $sources = Get-ChildItem -Path src -Filter *.cs | Sort-Object Name | ForEach-Object { $_.FullName }
 
-$cscArgs = @(
-    '/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', '/langversion:5', '/warn:4', '/warnaserror+',
-    '/win32icon:PackVice.ico', '/resource:PackVice.ico,PackVice.ico', '/resource:CHANGELOG.md,CHANGELOG.md',
-    '/out:PackVice.exe'
+# PackVice.exe is the window. PackVice.com is the same sources built for the console. It ships inside the MSI only.
+$builds = @(
+    @{ Out = 'PackVice.exe'; Extra = @('/target:winexe') },
+    @{ Out = 'PackVice.com'; Extra = @('/target:exe', '/define:CONSOLE_BUILD') }
 )
-$cscArgs += $refs | ForEach-Object { "/reference:$_" }
-$cscArgs += $sources
+foreach ($build in $builds) {
+    $cscArgs = @(
+        '/nologo', '/platform:anycpu', '/main:PackVice.Program', '/optimize+', '/langversion:5', '/warn:4', '/warnaserror+',
+        '/win32icon:PackVice.ico', '/resource:PackVice.ico,PackVice.ico', '/resource:CHANGELOG.md,CHANGELOG.md',
+        ('/out:' + $build.Out)
+    )
+    $cscArgs += $build.Extra
+    $cscArgs += $refs | ForEach-Object { "/reference:$_" }
+    $cscArgs += $sources
 
-& $csc @cscArgs
-if ($LASTEXITCODE -ne 0) {
-    throw "csc.exe failed with exit code $LASTEXITCODE."
+    & $csc @cscArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw "csc.exe failed with exit code $LASTEXITCODE."
+    }
+    Write-Output ('Built ' + $build.Out)
 }
-Write-Output 'Built PackVice.exe'
 
 if ($Msi) {
     $wixBin = $null

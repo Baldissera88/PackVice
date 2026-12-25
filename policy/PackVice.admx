@@ -8,6 +8,7 @@
   <supportedOn>
     <definitions>
       <definition name="SUPPORTED_PackVice_3_0" displayName="$(string.SUPPORTED_PackVice_3_0)" />
+      <definition name="SUPPORTED_PackVice_4_0" displayName="$(string.SUPPORTED_PackVice_4_0)" />
     </definitions>
   </supportedOn>
   <categories>
@@ -98,6 +99,70 @@
     <policy name="BlockWingetHashMismatch" class="Machine" displayName="$(string.BlockWingetHashMismatch)" explainText="$(string.BlockWingetHashMismatch_Help)" key="Software\Policies\PackVice" valueName="BlockWingetHashMismatch">
       <parentCategory ref="PackVice" />
       <supportedOn ref="SUPPORTED_PackVice_3_0" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+    <policy name="TestGate" class="Machine" displayName="$(string.TestGate)" explainText="$(string.TestGate_Help)" key="Software\Policies\PackVice" valueName="TestGate">
+      <parentCategory ref="PackVice" />
+      <supportedOn ref="SUPPORTED_PackVice_4_0" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+    <policy name="DisableHyperV" class="Machine" displayName="$(string.DisableHyperV)" explainText="$(string.DisableHyperV_Help)" key="Software\Policies\PackVice" valueName="DisableHyperV">
+      <parentCategory ref="PackVice" />
+      <supportedOn ref="SUPPORTED_PackVice_4_0" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+    <policy name="BlueprintFolder" class="Machine" displayName="$(string.BlueprintFolder)" explainText="$(string.BlueprintFolder_Help)" presentation="$(presentation.BlueprintFolder)" key="Software\Policies\PackVice">
+      <parentCategory ref="PackVice" />
+      <supportedOn ref="SUPPORTED_PackVice_4_0" />
+      <elements>
+        <text id="BlueprintFolder" valueName="BlueprintFolder" required="true" />
+      </elements>
+    </policy>
+    <policy name="Blueprint" class="Machine" displayName="$(string.Blueprint)" explainText="$(string.Blueprint_Help)" presentation="$(presentation.Blueprint)" key="Software\Policies\PackVice">
+      <parentCategory ref="PackVice" />
+      <supportedOn ref="SUPPORTED_PackVice_4_0" />
+      <elements>
+        <text id="Blueprint" valueName="Blueprint" required="true" />
+      </elements>
+    </policy>
+    <policy name="DisableUpdateWatch" class="Machine" displayName="$(string.DisableUpdateWatch)" explainText="$(string.DisableUpdateWatch_Help)" key="Software\Policies\PackVice" valueName="DisableUpdateWatch">
+      <parentCategory ref="PackVice" />
+      <supportedOn ref="SUPPORTED_PackVice_4_0" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+    <policy name="DisableAppSignIn" class="Machine" displayName="$(string.DisableAppSignIn)" explainText="$(string.DisableAppSignIn_Help)" key="Software\Policies\PackVice" valueName="DisableAppSignIn">
+      <parentCategory ref="PackVice" />
+      <supportedOn ref="SUPPORTED_PackVice_4_0" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+    <policy name="AllowUnhashedDownloads" class="Machine" displayName="$(string.AllowUnhashedDownloads)" explainText="$(string.AllowUnhashedDownloads_Help)" key="Software\Policies\PackVice" valueName="AllowUnhashedDownloads">
+      <parentCategory ref="PackVice" />
+      <supportedOn ref="SUPPORTED_PackVice_4_0" />
       <enabledValue>
         <decimal value="1" />
       </enabledValue>

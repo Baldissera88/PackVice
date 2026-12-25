@@ -155,7 +155,7 @@ namespace PackVice
     // How the sidebar fits the height of the window.
     public static class SidebarFit
     {
-        public const int Pages = 16;
+        public const int Pages = 18;
         public const int Groups = 4;
         // The rows below the pages: Help and Fold (Settings is a page, counted in Pages).
         public const int BottomRows = 2;
@@ -192,7 +192,7 @@ namespace PackVice
             scrolls = true;
         }
 
-        // The height of the whole sidebar: the brand on top, 15 pages in the middle zone, the bottom zone (Settings, Help, Fold).
+        // The height of the whole sidebar: the brand on top, 17 pages in the middle zone, the bottom zone (Settings, Help, Fold).
         public static int Need(int rowH, float scale, bool labels)
         {
             int middle = (Pages - 1) * rowH + (labels ? Groups * (int)Math.Round(26 * scale) : 3 * (int)Math.Round(8 * scale));

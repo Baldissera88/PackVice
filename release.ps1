@@ -390,6 +390,8 @@ Write-Output "PackVice $version, commit $commit, product code $($info.ProductCod
 
 $outDir = Join-Path -Path $PSScriptRoot -ChildPath "out\release\$version"
 $exe = Join-Path -Path $PSScriptRoot -ChildPath 'PackVice.exe'
+# The console build ships inside the MSI only: it is built, signed and checked, but it is not a file of the release.
+$com = Join-Path -Path $PSScriptRoot -ChildPath 'PackVice.com'
 $msi = Join-Path -Path $PSScriptRoot -ChildPath 'PackVice.msi'
 $sumsPath = Join-Path -Path $outDir -ChildPath 'SHA256SUMS.txt'
 $notesPath = Join-Path -Path $outDir -ChildPath 'release-notes.md'
@@ -400,6 +402,14 @@ if ($PSCmdlet.ShouldProcess('PackVice.exe', 'Build with build.ps1')) {
 
 if ($script:signTool -and $PSCmdlet.ShouldProcess('PackVice.exe', 'Sign')) {
     Invoke-Sign -Path $exe
+}
+if ($PSCmdlet.ShouldProcess('PackVice.com', 'Check that it was built')) {
+    if (-not (Test-Path -Path $com -PathType Leaf)) {
+        throw 'PackVice.com was not built.'
+    }
+}
+if ($script:signTool -and $PSCmdlet.ShouldProcess('PackVice.com', 'Sign')) {
+    Invoke-Sign -Path $com
 }
 
 if ($MsiPath) {

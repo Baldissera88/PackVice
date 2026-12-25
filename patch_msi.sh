@@ -20,6 +20,7 @@ def d(c):
     return '\t'.join(c)
 def f(c):
     if c[0] == 'PackViceExe': c[2] = 'PACKVICE.EXE|PackVice.exe'
+    if c[0] == 'PackViceCom': c[2] = 'PACKVICE.COM|PackVice.com'
     if c[0] == 'ProjectIcon': c[2] = 'PACKVIC1.ICO|PackViceProject.ico'
     return '\t'.join(c)
 def s(c):
@@ -35,7 +36,7 @@ patch('Directory', d); patch('File', f); patch('Shortcut', s)
 # InstallFinalize: Windows Installer allows no action between InstallInitialize and RemoveExistingProducts (error 2613).
 # taskkill.exe is named by its full path in the 64-bit system folder, in quotes, so no search order decides what runs
 # as SYSTEM. A row wixl wrote itself is replaced, so the command is always this one.
-close = ['ClosePackVice', '3170', 'SystemFolder', '"[System64Folder]taskkill.exe" /F /IM PackVice.exe', '']
+close = ['ClosePackVice', '3170', 'SystemFolder', '"[System64Folder]taskkill.exe" /F /IM PackVice.exe /IM PackVice.com', '']
 found = []
 def a(c):
     if c[0] != 'ClosePackVice': return '\t'.join(c)
@@ -77,11 +78,12 @@ with open('RemoveRegistry.idt', 'w', newline='') as fh:
 PY
 msibuild "$msi" -i Directory.idt File.idt Shortcut.idt CustomAction.idt InstallExecuteSequence.idt Property.idt RemoveRegistry.idt
 # Stop when the MSI does not hold the command and the condition: a release must never go out with another one.
-msiinfo export "$msi" CustomAction | grep -qF '"[System64Folder]taskkill.exe" /F /IM PackVice.exe' || { echo "ClosePackVice is not in $msi." >&2; exit 1; }
+msiinfo export "$msi" CustomAction | grep -qF '"[System64Folder]taskkill.exe" /F /IM PackVice.exe /IM PackVice.com' || { echo "ClosePackVice is not in $msi." >&2; exit 1; }
 msiinfo export "$msi" InstallExecuteSequence | grep -q '^ClosePackVice.NOT REINSTALL AND NOT QUIETCLOSE.1501' || { echo "ClosePackVice has no condition in $msi." >&2; exit 1; }
 # The action runs in SystemFolder, so that folder must be in the Directory table: without it Windows Installer stops the
 # install with 1603 (error 2732) as soon as the action comes up.
 msiinfo export "$msi" Directory | grep -q '^SystemFolder	' || { echo "SystemFolder is not in the Directory table of $msi." >&2; exit 1; }
+msiinfo export "$msi" File | grep -qF 'PACKVICE.COM|PackVice.com' || { echo "PackVice.com is not in $msi." >&2; exit 1; }
 # The old flat verbs must be deleted on an upgrade, or they stay beside the new submenu.
 for ext in msi mst exe; do
     msiinfo export "$msi" RemoveRegistry | grep -qF "	2	SOFTWARE\\Classes\\SystemFileAssociations\\.$ext\\shell\\PackVice	-	ShellMenu" || { echo "The old .$ext right-click key is not removed by $msi." >&2; exit 1; }

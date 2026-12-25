@@ -1,5 +1,6 @@
 # Build output
 PackVice.exe
+PackVice.com
 PackVice.msi
 SHA256SUMS.txt
 *.wixobj

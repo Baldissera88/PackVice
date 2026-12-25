@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds PackVice.exe and PackVice.msi and writes SHA256SUMS.txt.
+# Builds PackVice.exe, PackVice.com and PackVice.msi and writes SHA256SUMS.txt. PackVice.com is inside the MSI.
 set -e
 cd "$(dirname "$0")"
 ./build.sh

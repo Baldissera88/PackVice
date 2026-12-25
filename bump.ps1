@@ -30,7 +30,9 @@ function Update-TextFile {
     param(
         [string]$Path,
         [string[]]$Pattern,
-        [string[]]$Replacement
+        [string[]]$Replacement,
+        # How many matches of each pattern are replaced; -1 for all of them.
+        [int]$Count = 1
     )
     $full = Join-Path -Path $PSScriptRoot -ChildPath $Path
     $text = [System.IO.File]::ReadAllText($full)
@@ -39,7 +41,7 @@ function Update-TextFile {
         if (-not $regex.IsMatch($text)) {
             throw "$Path has no match for $($Pattern[$i]). Check it by hand."
         }
-        $text = $regex.Replace($text, $Replacement[$i], 1)
+        $text = $regex.Replace($text, $Replacement[$i], $Count)
     }
     [System.IO.File]::WriteAllText($full, $text, $script:utf8)
 }
@@ -68,8 +70,10 @@ $curEsc = [regex]::Escape($current)
 
 if ($PSCmdlet.ShouldProcess('PackVice.wxs, src/AssemblyInfo.cs, README.md, CHANGELOG.md', "Set version $Version")) {
     Update-TextFile -Path 'PackVice.wxs' `
-        -Pattern '<Product Id="[^"]*"', '^([ \t]*)Version="[^"]*"', 'DefaultVersion="[^"]*"' `
-        -Replacement "<Product Id=`"$guid`"", "`${1}Version=`"$Version`"", "DefaultVersion=`"$Version.0`""
+        -Pattern '<Product Id="[^"]*"', '^([ \t]*)Version="[^"]*"' `
+        -Replacement "<Product Id=`"$guid`"", "`${1}Version=`"$Version`""
+    # Every file of the MSI that has a version.
+    Update-TextFile -Path 'PackVice.wxs' -Pattern 'DefaultVersion="[^"]*"' -Replacement "DefaultVersion=`"$Version.0`"" -Count -1
     Update-TextFile -Path 'src/AssemblyInfo.cs' `
         -Pattern 'AssemblyVersion\("[^"]*"\)', 'AssemblyFileVersion\("[^"]*"\)', 'AssemblyInformationalVersion\("[^"]*"\)' `
         -Replacement "AssemblyVersion(`"$Version.0`")", "AssemblyFileVersion(`"$Version.0`")", "AssemblyInformationalVersion(`"$Version`")"

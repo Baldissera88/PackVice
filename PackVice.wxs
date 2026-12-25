@@ -7,7 +7,7 @@
              Description="PackVice - MSI, MST, EXE and Intune packaging tool" />
     <MajorUpgrade Schedule="afterInstallFinalize" DowngradeErrorMessage="A newer version of PackVice is already installed." />
 
-    <!-- A running PackVice holds PackVice.exe open, so an upgrade or uninstall would leave the old version running and
+    <!-- A running PackVice holds PackVice.exe (or PackVice.com) open, so an upgrade or uninstall would leave the old version running and
          replace the file only at the next restart. Close it first, as SYSTEM, which also ends a copy running as administrator,
          before the files are installed. The old version is removed after the installation, because Windows Installer allows
          no action between InstallInitialize and RemoveExistingProducts (error 2613).
@@ -16,7 +16,7 @@
          (QUIETCLOSE=1): its helper has closed PackVice already. patch_msi.sh writes the same command and condition for wixl. -->
     <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
     <Property Id="QUIETCLOSE" Secure="yes" />
-    <CustomAction Id="ClosePackVice" Directory="SystemFolder" ExeCommand="&quot;[System64Folder]taskkill.exe&quot; /F /IM PackVice.exe" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="ClosePackVice" Directory="SystemFolder" ExeCommand="&quot;[System64Folder]taskkill.exe&quot; /F /IM PackVice.exe /IM PackVice.com" Execute="deferred" Impersonate="no" Return="ignore" />
     <InstallExecuteSequence>
       <Custom Action="ClosePackVice" After="InstallInitialize">NOT REINSTALL AND NOT QUIETCLOSE</Custom>
     </InstallExecuteSequence>
@@ -41,6 +41,10 @@
               <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="PackVice"
                         WorkingDirectory="INSTALLDIR" Icon="PackVice.ico" Advertise="yes" />
             </File>
+          </Component>
+          <!-- The console build of the same program, for the command line. It is in the MSI only, not a release file of its own. -->
+          <Component Id="PackViceCom" Guid="F78DF119-A885-4D17-8C5F-8C512F475D4A" Win64="yes">
+            <File Id="PackViceCom" Source="PackVice.com" KeyPath="yes" DefaultVersion="3.2.0.0" />
           </Component>
           <Component Id="ProjectIcon" Guid="9E4D1F7A-6C2B-4E55-B1D3-7A8C9F0E2B34" Win64="yes">
             <File Id="ProjectIcon" Source="PackViceProject.ico" KeyPath="yes" />
@@ -166,6 +170,7 @@
 
     <Feature Id="Main" Title="PackVice" Level="1">
       <ComponentRef Id="PackViceExe" />
+      <ComponentRef Id="PackViceCom" />
       <ComponentRef Id="ProjectIcon" />
       <ComponentRef Id="Registration" />
       <ComponentRef Id="ShellMenu" />
