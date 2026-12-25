@@ -4,7 +4,6 @@ namespace PackVice
     using System.Collections.Generic;
     using System.Globalization;
     using System.IO;
-    using System.Reflection;
     using System.Text;
 
     // A part of the documentation: names with values, a table, a command, a line of text or a picture.
@@ -54,23 +53,10 @@ namespace PackVice
     {
         const long MaxPictures = 2L * 1024 * 1024;
 
-        // The store of the test records, found by name so that the documentation builds without it: the class
-        // PackVice.TestRecordStore, its static property Default (or Current), else a new one. Null when there is none.
+        // The store of the test records: the same one Test in Sandbox and Publish use.
         public static ITestRecordStore DefaultStore()
         {
-            try
-            {
-                Type t = Type.GetType("PackVice.TestRecordStore", false);
-                if (t == null) return null;
-                foreach (string name in new string[] { "Default", "Current" })
-                {
-                    PropertyInfo p = t.GetProperty(name, BindingFlags.Public | BindingFlags.Static);
-                    if (p != null) return p.GetValue(null, null) as ITestRecordStore;
-                    FieldInfo f = t.GetField(name, BindingFlags.Public | BindingFlags.Static);
-                    if (f != null) return f.GetValue(null) as ITestRecordStore;
-                }
-                return Activator.CreateInstance(t) as ITestRecordStore;
-            }
+            try { return TestRecordStore.Default; }
             catch (Exception) { return null; }
         }
 

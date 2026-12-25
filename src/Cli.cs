@@ -87,7 +87,8 @@ namespace PackVice
         internal static string LogFolder = Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PackVice"), "Logs");
 
         // Options that never take the next argument as their value.
-        static readonly string[] Flags = { "json", "help", "version", "assign", "dry-run", "secret-stdin" };
+        // "--version" alone is the version verb (see Run); after a verb it takes a value, as in "publish --version 2.1".
+        static readonly string[] Flags = { "json", "help", "assign", "dry-run", "secret-stdin" };
 
         static readonly object LogGate = new object();
 
