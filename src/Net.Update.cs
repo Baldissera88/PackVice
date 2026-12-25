@@ -22,6 +22,12 @@ namespace PackVice
         public string Notes;
         public bool Prerelease;
         public DateTime CheckedUtc;
+        // For a failed check: the exact reason for Settings (such as "ProtocolError 403 rate limit"), when PackVice tried,
+        // and whether GitHub only asked it to wait (Wait, with the time of the next try in RetryUtc), which is not an error.
+        public string Detail;
+        public DateTime TriedUtc;
+        public bool Wait;
+        public DateTime RetryUtc;
 
         // An MSI install takes the MSI, a copy run from a folder the exe. Both need SHA256SUMS.txt.
         public bool CanInstallWith(bool installed)
@@ -280,9 +286,9 @@ namespace PackVice
             get { return !BlockedByPolicy && Settings.GetBool(PrefKeys.UpdateCheck, true); }
         }
 
-        // The first check comes right after the window is shown, every time PackVice opens, also when an earlier check was recent.
-        // Then one every CheckEvery while PackVice stays open.
-        public static readonly TimeSpan FirstCheckAfter = TimeSpan.FromSeconds(1);
+        // The first check comes as soon as the window is shown, every time PackVice opens, also when an earlier check was recent.
+        // Then one every CheckEvery while PackVice stays open. The version chip's model runs them (VersionCardModel).
+        public static readonly TimeSpan FirstCheckAfter = TimeSpan.Zero;
         public static readonly TimeSpan CheckEvery = TimeSpan.FromHours(6);
 
         public static DateTime? LastChecked
@@ -297,35 +303,113 @@ namespace PackVice
             }
         }
 
-        public static void CheckAsync(Action<UpdateInfo> done)
+        // The clock. Replaced in the tests.
+        public static Func<DateTime> UtcNow = delegate { return DateTime.UtcNow; };
+
+        // manual: Check now, or a look before Update. An automatic check keeps still while GitHub has asked PackVice to wait.
+        public static void CheckAsync(Action<UpdateInfo> done, bool manual)
         {
             ThreadPool.QueueUserWorkItem(delegate
             {
-                UpdateInfo r = Check();
+                UpdateInfo r = Check(manual);
                 if (done != null) done(r);
             });
         }
 
+        static DateTime? waitUntil, lastTried;
+        static bool waitLoaded, triedLoaded;
+
+        static DateTime? ReadTicks(string name)
+        {
+            long ticks;
+            string s = Settings.Get(name);
+            if (string.IsNullOrEmpty(s) || !long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out ticks)) return null;
+            try { return new DateTime(ticks, DateTimeKind.Utc); }
+            catch (ArgumentException) { return null; }
+        }
+
+        // Until when GitHub has asked PackVice to wait, or null.
+        public static DateTime? WaitUntil
+        {
+            get
+            {
+                if (!waitLoaded) { waitUntil = ReadTicks("UpdateWaitUntil"); waitLoaded = true; }
+                return waitUntil;
+            }
+            set
+            {
+                waitUntil = value;
+                waitLoaded = true;
+                if (value.HasValue) Settings.Set("UpdateWaitUntil", value.Value.Ticks.ToString(CultureInfo.InvariantCulture));
+                else Settings.Remove("UpdateWaitUntil");
+            }
+        }
+
+        // When the last check failed, the time of that try; null when the last try worked.
+        public static DateTime? LastFailedTry
+        {
+            get
+            {
+                if (!triedLoaded) { lastTried = ReadTicks("UpdateTried"); triedLoaded = true; }
+                return lastTried;
+            }
+            set
+            {
+                lastTried = value;
+                triedLoaded = true;
+                if (value.HasValue) Settings.Set("UpdateTried", value.Value.Ticks.ToString(CultureInfo.InvariantCulture));
+                else Settings.Remove("UpdateTried");
+            }
+        }
+
         public static UpdateInfo Check()
+        {
+            return Check(true);
+        }
+
+        public static UpdateInfo Check(bool manual)
         {
             UpdateInfo r = new UpdateInfo();
             string blocked = Blocked;
             if (blocked != null) { r.Error = blocked; return r; }
+            DateTime now = UtcNow();
+            DateTime? until = WaitUntil;
+            if (UpdateReasons.ShouldSkip(until, now, manual))
+            {
+                r.Wait = true;
+                r.RetryUtc = until.Value;
+                r.Error = UpdateReasons.WaitText(until.Value);
+                r.Detail = "Waiting until " + UpdateReasons.Clock(until.Value);
+                return r;
+            }
+            UpdateFailure f;
             try
             {
                 string json = Fetch(ApiUrl);
+                if (WaitUntil.HasValue) WaitUntil = null;
                 Parse(json, r);
-                r.CheckedUtc = DateTime.UtcNow;
+                r.CheckedUtc = now;
+                if (r.Error != null) { RecordTry(r, now); return r; }
                 if (StillPublishing(r)) return r;
                 Settings.Set("UpdateChecked", r.CheckedUtc.Ticks.ToString(CultureInfo.InvariantCulture));
+                LastFailedTry = null;
+                return r;
             }
-            catch (WebException ex)
-            {
-                HttpWebResponse hr = ex.Response as HttpWebResponse;
-                r.Error = hr != null && hr.StatusCode == HttpStatusCode.NotFound ? "No release has been published yet." : "GitHub could not be reached.";
-            }
-            catch (Exception) { r.Error = "GitHub could not be reached."; }
+            catch (UpdateReplyException ex) { f = UpdateReasons.ForReply(ex.Reply, now); }
+            catch (Exception ex) { f = UpdateReasons.ForException(ex); }
+            if (f.Wait) WaitUntil = f.RetryUtc;
+            r.Error = f.Text;
+            r.Detail = f.Detail;
+            r.Wait = f.Wait;
+            r.RetryUtc = f.RetryUtc;
+            RecordTry(r, now);
             return r;
+        }
+
+        static void RecordTry(UpdateInfo r, DateTime now)
+        {
+            r.TriedUtc = now;
+            LastFailedTry = now;
         }
 
         // A new release whose files are not attached yet: GitHub Actions adds them a few minutes after it is published.
@@ -512,9 +596,31 @@ namespace PackVice
 
         static string FetchText(string url)
         {
-            using (WebResponse resp = Open(url, 10000, "application/vnd.github+json"))
-            using (Stream s = resp.GetResponseStream())
-                return ReadText(s, MaxText);
+            try
+            {
+                using (WebResponse resp = Open(url, 10000, "application/vnd.github+json"))
+                using (Stream s = resp.GetResponseStream())
+                    return ReadText(s, MaxText);
+            }
+            catch (WebException ex)
+            {
+                HttpWebResponse hr = ex.Response as HttpWebResponse;
+                if (hr == null) throw;
+                using (hr) throw new UpdateReplyException(ReplyFrom(hr));
+            }
+        }
+
+        static UpdateReply ReplyFrom(HttpWebResponse resp)
+        {
+            UpdateReply a = new UpdateReply();
+            a.Status = (int)resp.StatusCode;
+            a.Reason = resp.StatusDescription;
+            a.RateRemaining = resp.Headers["X-RateLimit-Remaining"];
+            a.RateReset = resp.Headers["X-RateLimit-Reset"];
+            a.RetryAfter = resp.Headers["Retry-After"];
+            try { using (Stream s = resp.GetResponseStream()) a.Body = ReadText(s, 65536); }
+            catch (Exception) { }
+            return a;
         }
 
         // Reads UTF-8 text up to max bytes; a longer reply is refused rather than held in memory.

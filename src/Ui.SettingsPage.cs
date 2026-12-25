@@ -294,7 +294,7 @@ namespace PackVice
         {
             Block b = NewBlock(SettingsCatalog.Updates, "Updates");
             List<Control> rows = UpdatesUi.SettingRows(Theme, delegate { b.Column.Place(); });
-            string[] ids = { "updatecheck", "updates" };
+            string[] ids = { "updatecheck", "version", "updates" };
             for (int i = 0; i < rows.Count; i++)
             {
                 b.Column.AddItem(rows[i]);

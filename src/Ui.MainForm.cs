@@ -518,7 +518,7 @@ namespace PackVice
         {
             get
             {
-                // An update that is out is on the version card above the notice.
+                // An update that is out is on the bar above the notice.
                 return UpgradeMessage;
             }
         }
@@ -539,10 +539,6 @@ namespace PackVice
         void IHomeHost.OpenRecent(RecentItem item) { OpenRecent(item); }
 
         bool IHomeHost.ShotData { get { return IsShot; } }
-
-        VersionStatus IHomeHost.Version { get { return CurrentVersion(); } }
-
-        void IHomeHost.VersionClicked(string action) { VersionAction(action); }
 
         string IWindowActions.ThemeName { get { return Theme.SavedName(); } }
 

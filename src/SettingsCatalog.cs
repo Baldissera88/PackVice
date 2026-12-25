@@ -124,6 +124,7 @@ namespace PackVice
             D("updatecheck", Updates, "Check for updates", "At every start and every 6 hours while it is open, PackVice asks GitHub for the latest version.",
                 "A note shows when there is a newer one. Nothing about you or your files is sent. Never in a screenshot run, as SYSTEM, in Windows PE, during Windows setup or the ESP, or while a task sequence runs. Administrators can turn it off for everyone with the DWORD DisableUpdateCheck = 1 under HKLM\\SOFTWARE\\Policies\\PackVice.",
                 "github version release policy", PrefKeys.UpdateCheck, "1"),
+            D("version", Updates, "Version", "The installed version, how it was installed (MSI or exe) and the build date.", null, "version installed msi exe build date"),
             Row(D("updates", Updates, "Updates", "The version you have and the newest on GitHub, with Check now and Install.", null, "github version release install download"), "Updates"),
             D("releasepage", Updates, "Release page", "The releases of PackVice on GitHub.", null, "github download msi exe"),
             D("whatsnew", Updates, "What's new", "Read what changed in this version and the ones before it.", null, "changelog notes release"),

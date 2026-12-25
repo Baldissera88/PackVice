@@ -28,10 +28,12 @@ namespace PackVice
         public string Scale;
         // --select <text>: what a screenshot shows when a page has more than one state (such as an update step).
         public string Select;
+        // --update <state>: the state of the version chip and bar in a screenshot (VersionHost.ShotStates).
+        public string UpdateState;
         // Options that were not understood, each with the reason.
         public readonly List<string> Ignored = new List<string>();
 
-        static readonly string[] WithValue = { "--page", "--theme", "--size", "--shot", "--scale", "--select", "--check" };
+        static readonly string[] WithValue = { "--page", "--theme", "--size", "--shot", "--scale", "--select", "--check", "--update" };
 
         // A sentence about the ignored options, or null.
         public string IgnoredNote()
@@ -62,6 +64,7 @@ namespace PackVice
                 else if (low == "--shot" && more) o.Shot = args[++i];
                 else if (low == "--scale" && more) o.Scale = args[++i];
                 else if (low == "--select" && more) o.Select = args[++i];
+                else if (low == VersionHost.StateArg && more) o.UpdateState = args[++i].ToLowerInvariant();
                 else if (low == "--check" && more) o.Check = args[++i];
                 else if (low == "--compare" && more && i + 2 < args.Length && !IsOption(args[i + 2])) { o.Compare = new string[] { args[i + 1], args[i + 2] }; i += 2; }
                 else if (low == "--size" && more)

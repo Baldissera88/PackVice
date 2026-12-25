@@ -8,6 +8,7 @@ namespace PackVice
     using System.Threading;
     using System.Threading.Tasks;
     using System.Windows.Forms;
+    using Vice.Shared;
 
     // Settings > Updates, and what the window does with the answer from GitHub.
     public static class UpdatesUi
@@ -18,11 +19,14 @@ namespace PackVice
         public static Action<UpdateInfo> Install;
         // Screenshots show this instead of asking GitHub.
         public static UpdateInfo Demo;
+        // Set by the main window: the answer of a check made elsewhere, and a change of the setting, for the version chip.
+        public static Action<UpdateInfo> Checked;
+        public static Action SettingChanged;
 
         // The version in use: the real one, or the made-up older one of a screenshot.
         public static string Have
         {
-            get { return Demo != null ? "2.2.0" : AppInfo.Version; }
+            get { return Demo != null && Demo.Latest == "3.0.0" ? "2.2.0" : AppInfo.Version; }
         }
 
         public static UpdateInfo DemoInfo()
@@ -51,7 +55,26 @@ namespace PackVice
             return utc.ToLocalTime().ToString("d MMMM yyyy HH:mm", CultureInfo.CurrentCulture);
         }
 
-        // The rows of Settings > Updates that PackVice makes: the check, and the version with Check now and Install.
+        // The reason of a failed check, the rest of the line, and under it in small text the exact status for a ticket.
+        public static string FailedText(UpdateInfo r, string rest)
+        {
+            string s = r.Error + rest;
+            if (!string.IsNullOrEmpty(r.Detail)) s += "\r\nDetails: " + r.Detail;
+            return s;
+        }
+
+        // " Last tried 10:05." after a check that failed, with the day when it was not today. Empty when the last try worked.
+        public static string TriedText(UpdateInfo r)
+        {
+            DateTime? t = null;
+            if (r != null) { if (r.Error != null && r.TriedUtc != default(DateTime)) t = r.TriedUtc; }
+            else if (Demo == null) t = Updates.LastFailedTry;
+            if (!t.HasValue) return "";
+            DateTime local = DateTime.SpecifyKind(t.Value, DateTimeKind.Utc).ToLocalTime();
+            return " Last tried " + (local.Date == DateTime.Now.Date ? local.ToString("HH:mm", CultureInfo.InvariantCulture) : local.ToString("d MMMM HH:mm", CultureInfo.CurrentCulture)) + ".";
+        }
+
+        // The rows of Settings > Updates that PackVice makes: the check, the version, and the answer with Check now and Install.
         public static List<Control> SettingRows(Theme theme, MethodInvoker relayout)
         {
             List<Control> l = new List<Control>();
@@ -67,9 +90,18 @@ namespace PackVice
             {
                 FluentToggle tog = new FluentToggle();
                 tog.SetSilently(Settings.GetBool(PrefKeys.UpdateCheck, true));
-                tog.Changed += Safe.Wrap(delegate { if (Demo == null) Settings.SetBool(PrefKeys.UpdateCheck, tog.On); });
+                tog.Changed += Safe.Wrap(delegate
+                {
+                    if (Demo != null) return;
+                    Settings.SetBool(PrefKeys.UpdateCheck, tog.On);
+                    if (SettingChanged != null) SettingChanged();
+                });
                 l.Add(new SettingRow(Glyph.Reload, "Check for updates", "", tog));
             }
+
+            // What is installed: the version, how it was installed and when it was built. The chip on Home opens here.
+            bool msi = Demo != null || Updates.IsInstalled;
+            l.Add(new SettingRow(Glyph.Code, "Version", Vice.Shared.VersionCardModel.InstalledText(AppInfo.Version, msi, VersionHost.BuildText(AppInfo.BuildDate)), null));
 
             FlatButton b = new FlatButton("Check now", Glyph.None);
             b.Compact = true;
@@ -86,8 +118,8 @@ namespace PackVice
                 string where = " Releases are published on " + Updates.ReleasesUrl + ".";
                 if (blocked != null && !policy) { desc = blocked + where; text = "Check now"; }
                 else if (policy) { desc = where.TrimStart(); text = "Check now"; }
-                else if (r == null) { desc = "You have PackVice " + AppInfo.Version + "." + when + where; text = "Check now"; }
-                else if (r.Error != null) { desc = r.Error + when + where; text = "Check now"; }
+                else if (r == null) { desc = "You have PackVice " + AppInfo.Version + "." + when + TriedText(null) + where; text = "Check now"; }
+                else if (r.Error != null) { desc = FailedText(r, when + TriedText(r) + where); text = "Check now"; }
                 else if (r.Newer)
                 {
                     bool can = Demo != null || r.CanInstall;
@@ -139,10 +171,11 @@ namespace PackVice
                             shown = res;
                             if (res.Error == null) Last = res;
                             show();
+                            if (Checked != null) Checked(res);
                         });
                     }
                     catch (InvalidOperationException) { }
-                });
+                }, true);
             });
             b.ApplyTheme(theme);
             show();
@@ -283,13 +316,8 @@ namespace PackVice
         UpdateNote updateNote;
         UpdateInfo pendingUpdate;
         bool installingUpdate;
-        // The version card: the newest answer, whether a check runs now, how PackVice is installed and why no check may run here.
-        UpdateInfo lastCheck;
-        bool checkingUpdate, installedAsMsi;
-        string checkBlocked;
         // Set by the worker before it closes the update window when the helper took over, so it is never read too early.
         volatile bool updateHandedOff;
-        System.Windows.Forms.Timer updateTimer;
 
         // What stops an update check here. Runs on any thread.
         string UpdateBlocked()
@@ -331,115 +359,37 @@ namespace PackVice
                     once.Start();
                 }
             }
-            ReadVersionPlace();
-            updateTimer = new System.Windows.Forms.Timer();
-            updateTimer.Interval = (int)Updates.FirstCheckAfter.TotalMilliseconds;
-            updateTimer.Tick += Safe.Wrap(delegate
-            {
-                updateTimer.Interval = (int)Updates.CheckEvery.TotalMilliseconds;
-                if (!Updates.Enabled || installingUpdate) { RefreshVersionCard(); return; }
-                RunUpdateCheck(null);
-            });
-            updateTimer.Start();
-        }
-
-        // Asks GitHub in the background and shows the answer on the version card. then runs with the answer, on the UI thread.
-        void RunUpdateCheck(Action<UpdateInfo> then)
-        {
-            if (checkingUpdate) return;
-            checkingUpdate = true;
-            RefreshVersionCard();
-            Updates.CheckAsync(delegate (UpdateInfo r)
-            {
-                SafeInvoke(delegate
-                {
-                    checkingUpdate = false;
-                    UpdateFound(r);
-                    if (then != null) then(r);
-                });
-            });
+            // At once, then every 6 hours, one check at a time: the version chip's model runs it and shows the answer.
+            OpenVersionCard();
         }
 
         void UpdateFound(UpdateInfo r)
         {
-            if (r == null) return;
-            lastCheck = r;
-            if (r.Error == null)
+            if (r == null || r.Error != null) return;
+            UpdatesUi.Last = r;
+            if (r.Newer)
             {
-                UpdatesUi.Last = r;
-                if (r.Newer)
-                {
-                    pendingUpdate = r;
-                    ShowUpdateNote(r);
-                }
-                else if (UpdatesUi.Demo == null)
-                {
-                    pendingUpdate = null;
-                    if (updateNote != null && !installingUpdate) { updateNote.Visible = false; activity.PlaceNotice(); }
-                }
+                pendingUpdate = r;
+                ShowUpdateNote(r);
             }
-            RefreshVersionCard();
+            else if (UpdatesUi.Demo == null)
+            {
+                pendingUpdate = null;
+                if (updateNote != null && !installingUpdate) { updateNote.Visible = false; activity.PlaceNotice(); }
+            }
         }
 
-        // Update on the card, the notice or the activity panel: asks GitHub again first, so a release whose files were attached
-        // after it was published still installs, and an older answer is not used.
+        // Install on the notice in the Activity panel: asks GitHub again first, so a release whose files were attached after it
+        // was published still installs, and an older answer is not used.
         void UpdateClicked()
         {
             if (installingUpdate) return;
             if (UpdatesUi.Demo != null && pendingUpdate != null) { InstallUpdate(pendingUpdate); return; }
-            RunUpdateCheck(delegate (UpdateInfo r)
-            {
-                if (r == null || !r.Newer) return;
-                if (r.CanInstall) InstallUpdate(r);
-                else UpdatesUi.OpenUrl(r.Url);
-            });
-        }
-
-        // Read once when the window opens: how PackVice is installed and whether this device lets it check.
-        void ReadVersionPlace()
-        {
-            installedAsMsi = Updates.IsInstalled;
-            checkBlocked = UpdateBlocked();
-        }
-
-        VersionStatus CurrentVersion()
-        {
-            if (UpdatesUi.Demo != null && pendingUpdate != null)
-                return VersionStatus.From(AppInfo.Name, VersionStatus.InstalledLine(AppInfo.Version, IsShot || installedAsMsi, AppInfo.BuildDate), pendingUpdate, false, false, true, null, DateTime.Now);
-            if (IsShot)
-            {
-                UpdateInfo shot = new UpdateInfo();
-                shot.Latest = AppInfo.Version;
-                shot.CheckedUtc = DateTime.Now.Date.AddHours(8).AddMinutes(41).ToUniversalTime();
-                return VersionStatus.From(AppInfo.Name, VersionStatus.InstalledLine(AppInfo.Version, true, AppInfo.BuildDate), shot, false, false, true, null, DateTime.Now);
-            }
-            bool policy = Updates.BlockedByPolicy;
-            string blocked = policy ? null : checkBlocked;
-            return VersionStatus.From(AppInfo.Name, VersionStatus.InstalledLine(AppInfo.Version, installedAsMsi, AppInfo.BuildDate), lastCheck, checkingUpdate,
-                policy, Settings.GetBool(PrefKeys.UpdateCheck, true), blocked, DateTime.Now);
-        }
-
-        void RefreshVersionCard()
-        {
-            HomePage home = active as HomePage;
-            if (home != null && !home.IsDisposed) home.RefreshVersion();
-        }
-
-        void VersionAction(string action)
-        {
-            if (action == VersionStatus.ActionUpdate) { UpdateClicked(); return; }
-            if (action == VersionStatus.ActionReleasePage || action == VersionStatus.ActionWhatsNew)
-            {
-                UpdateInfo r = pendingUpdate ?? lastCheck;
-                UpdatesUi.OpenUrl(r != null && !string.IsNullOrEmpty(r.Url) ? r.Url : Updates.ReleasesUrl);
-                return;
-            }
-            if (action == VersionStatus.ActionCheckNow || action == VersionStatus.ActionCheckAgain)
-            {
-                checkBlocked = UpdateBlocked();
-                if (Updates.BlockedByPolicy || checkBlocked != null) { RefreshVersionCard(); return; }
-                RunUpdateCheck(null);
-            }
+            VersionCardModel model = VersionDriver.Model;
+            if (model.Install() || model.InFlight || pendingUpdate == null) return;
+            // The chip's own last check failed while a check made elsewhere found this release.
+            model.Learned(VersionHost.ToCard(pendingUpdate));
+            model.Install();
         }
 
         void ShowUpdateNote(UpdateInfo r)
@@ -578,9 +528,10 @@ namespace PackVice
                 return f;
             }
             UpdatesUi.Demo = demo;
+            demo.Latest = VersionHost.NextMinor(AppInfo.Version);
             pendingUpdate = demo;
             ShowUpdateNote(demo);
-            RefreshVersionCard();
+            VersionDriver.Model.Learned(VersionHost.ToCard(demo));
             return null;
         }
     }

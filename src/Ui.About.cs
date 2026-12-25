@@ -111,7 +111,7 @@ namespace PackVice
             new string[] { "--fold", "Start with the sidebar folded (this run only)" },
             new string[] { "--size WxH", "The size of the window, for example 1400x900" },
             new string[] { "--", "The rest are file names, also one that starts with --" },
-            new string[] { "--shot <file.png> [--size WxH] [--scale <n>]", "Save a picture of the window with made-up data and exit. Nothing is saved in this run" },
+            new string[] { "--shot <file.png> [--size WxH] [--scale <n>] [--update <state>]", "Save a picture of the window with made-up data and exit. Nothing is saved in this run" },
             new string[] { "Example", "PackVice.exe \"C:\\Packages\\Example Notes.msi\" --theme vice" }
         };
     }
@@ -207,15 +207,15 @@ namespace PackVice
             Updates.CheckAsync(delegate (UpdateInfo r)
             {
                 if (IsDisposed || !IsHandleCreated) return;
-                try { BeginInvoke((Action)delegate { bUpdate.Enabled = true; ShowUpdate(r); }); } catch (InvalidOperationException) { }
-            });
+                try { BeginInvoke((Action)delegate { bUpdate.Enabled = true; ShowUpdate(r); if (UpdatesUi.Checked != null) UpdatesUi.Checked(r); }); } catch (InvalidOperationException) { }
+            }, true);
         }
 
         public void ShowUpdate(UpdateInfo r)
         {
             update = r;
             if (r == null || rowUpdate == null) return;
-            if (r.Error != null) SetUpdateText(r.Error + " Releases are published on " + Updates.ReleasesUrl, "Check now");
+            if (r.Error != null) SetUpdateText(UpdatesUi.FailedText(r, " Releases are published on " + Updates.ReleasesUrl), "Check now");
             else if (r.Newer) SetUpdateText("PackVice " + r.Latest + " is available. You have " + AppInfo.Version + ". " + (r.CanInstall ? "Install downloads it from GitHub, checks it against the release's checksum and installs it. PackVice then opens again with the file you had open." : "Download opens the release page."), (r.CanInstall ? "Install " : "Download ") + r.Latest);
             else SetUpdateText("You have the latest version, " + AppInfo.Version + ".", "Check now");
         }
@@ -340,12 +340,13 @@ namespace PackVice
             {
                 SafeInvoke(delegate
                 {
+                    if (UpdatesUi.Checked != null) UpdatesUi.Checked(r);
                     if (r.Error != null) { Note(r.Error); return; }
                     UpdatesUi.Last = r;
                     if (r.Newer) { UpdateFound(r); Note("PackVice " + r.Latest + " is out. You have " + AppInfo.Version + "."); }
                     else Note("You have the latest version, " + AppInfo.Version + ".");
                 });
-            });
+            }, true);
         }
 
         // Help > Usage data: what it is, the choice, and the exact text of the next message.

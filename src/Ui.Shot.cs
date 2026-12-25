@@ -85,6 +85,8 @@ namespace PackVice
             {
                 string state = null;
                 if (page == PageIds.Settings && options.Select != null) state = PlaceState.Make("section", options.Select);
+                // Settings > Updates shows the same made-up answer as the chip.
+                if (page == PageIds.Settings && options.UpdateState != null) UpdatesUi.Demo = VersionHost.ShotInfo(options.UpdateState, AppInfo.Version, DateTime.Now);
                 if (ShowPage(page, state, true, null) && active != null) active.Shot(req);
                 else if (active == null) ShowPage(PageIds.Home, null, true, null);
                 SyncShell();
