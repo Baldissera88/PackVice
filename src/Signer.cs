@@ -13,6 +13,8 @@ namespace PackVice
         public string Subject;
         public DateTime Expires;
         public string Store;
+        // The whole subject, such as "CN=Example Software, C=DK".
+        public string SubjectName;
         public override string ToString()
         {
             return Subject + "  (expires " + Expires.ToString("yyyy-MM-dd") + ", " + Store + ", " + Thumbprint.Substring(0, 8) + "...)";
@@ -76,6 +78,7 @@ namespace PackVice
                         SigningCert s = new SigningCert();
                         s.Thumbprint = c.Thumbprint;
                         s.Subject = c.GetNameInfo(X509NameType.SimpleName, false);
+                        s.SubjectName = c.Subject;
                         s.Expires = c.NotAfter;
                         s.Store = loc == StoreLocation.CurrentUser ? "CurrentUser" : "LocalMachine";
                         list.Add(s);
@@ -177,7 +180,130 @@ if ($s.SignerCertificate) {
             }
         }
 
+        // The newest tool of the Windows SDK, such as signtool.exe, or null. kitsBin: tests give their own folder.
+        public static string FindKitTool(string tool, string kitsBin = null)
+        {
+            try
+            {
+                if (kitsBin == null)
+                {
+                    string pf = Environment.GetEnvironmentVariable("ProgramFiles(x86)");
+                    if (string.IsNullOrEmpty(pf)) pf = Environment.GetEnvironmentVariable("ProgramFiles");
+                    if (string.IsNullOrEmpty(pf)) return null;
+                    kitsBin = Path.Combine(Path.Combine(Path.Combine(pf, "Windows Kits"), "10"), "bin");
+                }
+                if (!Directory.Exists(kitsBin)) return null;
+                string best = null;
+                Version bestVersion = null;
+                foreach (string dir in Directory.GetDirectories(kitsBin))
+                {
+                    Version v;
+                    string file = Path.Combine(Path.Combine(dir, "x64"), tool);
+                    if (!Version.TryParse(Path.GetFileName(dir), out v) || !File.Exists(file)) continue;
+                    if (bestVersion == null || v > bestVersion) { best = file; bestVersion = v; }
+                }
+                if (best != null) return best;
+                string plain = Path.Combine(Path.Combine(kitsBin, "x64"), tool);
+                return File.Exists(plain) ? plain : null;
+            }
+            catch (Exception) { return null; }
+        }
+
+        // "CN=Example, O=Example" and "CN=Example,O=Example" are the same subject. The order of the parts counts.
+        public static bool SameSubject(string a, string b)
+        {
+            return string.Equals(PlainSubject(a), PlainSubject(b), StringComparison.Ordinal);
+        }
+
+        static string PlainSubject(string s)
+        {
+            List<string> parts = new List<string>();
+            StringBuilder part = new StringBuilder();
+            bool quoted = false;
+            foreach (char c in (s ?? "") + ",")
+            {
+                if (c == '"') quoted = !quoted;
+                if (c != ',' || quoted) { part.Append(c); continue; }
+                string p = part.ToString().Trim();
+                part.Length = 0;
+                if (p.Length == 0) continue;
+                int eq = p.IndexOf('=');
+                if (eq > 0)
+                {
+                    string key = p.Substring(0, eq).Trim().ToUpperInvariant();
+                    // Two names of the same attribute.
+                    if (key == "ST") key = "S";
+                    p = key + "=" + p.Substring(eq + 1).Trim().Trim('"');
+                }
+                parts.Add(p);
+            }
+            return string.Join("\n", parts.ToArray());
+        }
+
+        // The subject of a .pfx file. Throws for a wrong password or a broken file.
+        public static string PfxSubject(string path, string password)
+        {
+            X509Certificate2 c = new X509Certificate2(path, password ?? "");
+            try { return c.Subject; }
+            finally { c.Reset(); }
+        }
+
+        // signtool sign for one certificate of the store. A .pfx goes through PowerShell, so its password is on no command line.
+        public static string SignToolArguments(string file, string thumbprint, bool machineStore, string timestampUrl)
+        {
+            StringBuilder a = new StringBuilder("sign /fd SHA256 /sha1 " + thumbprint);
+            if (machineStore) a.Append(" /sm");
+            if (!string.IsNullOrEmpty(timestampUrl)) a.Append(" /tr \"" + timestampUrl.Replace("\"", "") + "\" /td SHA256");
+            a.Append(" \"" + file + "\"");
+            return a.ToString();
+        }
+
+        static string SignWithSignTool(string signtool, string file, SigningCert cert, string timestampUrl, out bool ok)
+        {
+            ProcessStartInfo psi = new ProcessStartInfo(signtool, SignToolArguments(file, cert.Thumbprint, cert.Store == "LocalMachine", timestampUrl));
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            using (Process p = Process.Start(psi))
+            {
+                StringBuilder err = new StringBuilder();
+                p.ErrorDataReceived += delegate (object s, DataReceivedEventArgs e) { if (e.Data != null) lock (err) err.AppendLine(e.Data); };
+                p.BeginErrorReadLine();
+                string output = p.StandardOutput.ReadToEnd();
+                p.WaitForExit();
+                ok = p.ExitCode == 0;
+                string problem;
+                lock (err) problem = err.ToString().Trim();
+                return Path.GetFileName(file) + ": " + (ok ? "Signed (signtool)" : "Failed. " + (problem.Length > 0 ? problem : output.Trim()));
+            }
+        }
+
         public static string Sign(IEnumerable<string> files, SigningCert cert, string pfxPath, string pfxPassword, string timestampUrl, out bool allValid)
+        {
+            List<string> all = new List<string>(files), packages = new List<string>();
+            string signtool = cert != null && string.IsNullOrEmpty(pfxPath) ? FindKitTool("signtool.exe") : null;
+            if (signtool != null)
+                for (int i = all.Count - 1; i >= 0; i--)
+                    if (MsixReader.IsPackage(all[i])) { packages.Insert(0, all[i]); all.RemoveAt(i); }
+            StringBuilder report = new StringBuilder();
+            allValid = true;
+            foreach (string package in packages)
+            {
+                bool ok;
+                report.AppendLine(SignWithSignTool(signtool, package, cert, timestampUrl, out ok));
+                allValid &= ok;
+            }
+            if (all.Count > 0)
+            {
+                bool ok;
+                report.AppendLine(SignWithPowerShell(all, cert, pfxPath, pfxPassword, timestampUrl, out ok));
+                allValid &= ok;
+            }
+            return report.ToString().Trim();
+        }
+
+        static string SignWithPowerShell(IEnumerable<string> files, SigningCert cert, string pfxPath, string pfxPassword, string timestampUrl, out bool allValid)
         {
             Dictionary<string, string> env = new Dictionary<string, string>();
             env["PV_FILES"] = string.Join("|", files);

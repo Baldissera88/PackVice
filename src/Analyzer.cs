@@ -272,6 +272,12 @@ namespace PackVice
             sb.AppendLine("Modified:        " + fi.LastWriteTime.ToString("yyyy-MM-dd HH:mm"));
             sb.AppendLine("SHA256:          " + Sha256(path));
 
+            if (MsixReader.IsPackage(path))
+            {
+                MsixReader.Describe(path, sb);
+                return sb.ToString();
+            }
+
             if (ext == ".msi" || ext == ".msp" || ext == ".mst")
             {
                 if (ext == ".msi") DescribeMsi(path, sb);

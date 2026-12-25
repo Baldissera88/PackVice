@@ -9,14 +9,14 @@ namespace PackVice
     {
         readonly TextBox path = Ui.Text("");
         readonly CodePanel report = new CodePanel();
-        FlatButton toEditor, toWrap, toIntune, toResources, compare, check, sandbox, psadt, library, copy;
+        FlatButton toEditor, toWrap, toIntune, toResources, compare, check, sandbox, psadt, library, copy, toSign;
         FlatButton analyzeButton;
         InstallerGuess lastGuess;
         string analyzed;
 
         public override string Id { get { return PageIds.Analyze; } }
         public override string Title { get { return "Analyze"; } }
-        public override string Hint { get { return "Find the installer type, silent switches, MSI codes and detection details for an EXE or MSI."; } }
+        public override string Hint { get { return "Find the installer type, silent switches, MSI codes and detection details, or what is in an MSIX package."; } }
 
         public AnalyzePage()
         {
@@ -24,7 +24,7 @@ namespace PackVice
             AddHeadButton(analyzeButton);
 
             FieldGrid g = Parts.Grid();
-            g.Add("File", path, Ui.BrowseFile(path, "Installers and programs|*.exe;*.msi;*.dll|All files|*.*", false));
+            g.Add("File", path, Ui.BrowseFile(path, "Installers and programs|*.exe;*.msi;*.dll;*.msix;*.appx|All files|*.*", false));
 
             toEditor = Parts.Side("Open in MSI editor", Glyph.Rows, delegate { Go(PageIds.MsiEditor, Handoff.ForPath(path.Text)); });
             compare = Parts.Side("Compare with...", Glyph.Merge, delegate { CompareWith(); });
@@ -35,8 +35,9 @@ namespace PackVice
             sandbox = Parts.Side("Test in Sandbox", Glyph.Sandbox, delegate { Hand(PageIds.Sandbox, HandoffActions.Test); });
             psadt = Parts.Side("PSADT package", Glyph.Toolkit, delegate { Hand(PageIds.Psadt, HandoffActions.Prefill); });
             library = Parts.Side("Save to library", Glyph.Library, delegate { Hand(PageIds.Library, HandoffActions.SaveToLibrary); });
+            toSign = Parts.Side("Sign this package", Glyph.Shield, delegate { Go(PageIds.Sign, Handoff.ForPath(Full())); });
             copy = Parts.Side("Copy report", Glyph.Copy, delegate { CopyReport(); });
-            Control buttons = Parts.Wrap(toEditor, compare, check, toWrap, toIntune, toResources, sandbox, psadt, library, copy);
+            Control buttons = Parts.Wrap(toEditor, compare, check, toWrap, toIntune, toResources, sandbox, psadt, library, toSign, copy);
             SetActions(null);
 
             Card top = Parts.CardOf(null, g, buttons);
@@ -61,7 +62,10 @@ namespace PackVice
 
         void SetActions(string ext)
         {
-            bool any = ext != null;
+            bool package = ext == ".msix" || ext == ".appx";
+            bool any = ext != null && !package;
+            toSign.Enabled = package;
+            toSign.Visible = package;
             toEditor.Enabled = ext == ".msi";
             compare.Enabled = ext == ".msi";
             check.Enabled = ext == ".msi";
@@ -72,7 +76,7 @@ namespace PackVice
             psadt.Enabled = any && ext != ".dll";
             library.Enabled = any && ext != ".dll";
             copy.Enabled = report.Text.Length > 0;
-            foreach (FlatButton b in new FlatButton[] { toEditor, compare, check, toWrap, toIntune, toResources, sandbox, psadt, library, copy }) b.Invalidate();
+            foreach (FlatButton b in new FlatButton[] { toEditor, compare, check, toWrap, toIntune, toResources, sandbox, psadt, library, toSign, copy }) b.Invalidate();
         }
 
         public override bool CanOpen(string p) { return File.Exists(p); }
@@ -97,13 +101,13 @@ namespace PackVice
             c.Enabled = ext == ".msi";
             l.Add(c);
             c = new PageCommand("Test in Sandbox", "Install the analyzed file in Windows Sandbox", delegate { Hand(PageIds.Sandbox, HandoffActions.Test); });
-            c.Enabled = ready;
+            c.Enabled = ready && !MsixReader.IsPackage(analyzed);
             l.Add(c);
             c = new PageCommand("PSADT package", "Make a PSADT package from the analyzed file", delegate { Hand(PageIds.Psadt, HandoffActions.Prefill); });
-            c.Enabled = ready;
+            c.Enabled = ready && !MsixReader.IsPackage(analyzed);
             l.Add(c);
             c = new PageCommand("Save to library", "Keep the analyzed file as an app in the library", delegate { Hand(PageIds.Library, HandoffActions.SaveToLibrary); });
-            c.Enabled = ready;
+            c.Enabled = ready && !MsixReader.IsPackage(analyzed);
             l.Add(c);
             c = new PageCommand("Package for Intune", "Open the Intune package page with this file", delegate { PackageForIntune(); });
             c.Enabled = ext == ".exe" || ext == ".msi";
@@ -148,6 +152,11 @@ namespace PackVice
         // Made-up result for screenshots.
         public override void Shot(ShotRequest r)
         {
+            if (r != null && r.Select == "msix")
+            {
+                ShotMsix();
+                return;
+            }
             path.Text = @"C:\Packages\Example Notes\ExampleNotes-Setup.exe";
             report.Text = "ExampleNotes-Setup.exe\r\n----------------------\r\nSize:            48.2 MB\r\nSHA256:          9F2C41A0E3B7D5C8A1F60B2D4E7C93A5B8D1F0E2C4A6B8D0F1E3C5A7B9D2F4E6\r\n\r\n" +
                 "Product name:    Example Notes\r\nCompany:         Example Software\r\nProduct version: 4.2.1\r\n\r\nArchitecture:    x64\r\nSigned:          Yes\r\n\r\n" +
@@ -157,6 +166,18 @@ namespace PackVice
             SetActions(".exe");
             if (r != null && r.Select == "busy") ShotBusy(analyzeButton, "Analyzing ExampleNotes-Setup.exe", -1);
             else if (r != null && r.Select == "done") ShowDone("Analyzed ExampleNotes-Setup.exe.", "The report is below. Use the buttons at the top to carry on with this file.");
+        }
+
+        void ShotMsix()
+        {
+            path.Text = @"C:\Packages\Example Notes 4.2.1.0.msix";
+            report.Text = "Example Notes 4.2.1.0.msix\r\n--------------------------\r\nSize:            21.7 MB\r\nSHA256:          3B7A10C4E9D2F5A8C1B6E0D7F4A2C9E5B8D1F6A3C0E7B4D9F2A5C8E1B6D3F0A7\r\n\r\n" +
+                "Display name:    Example Notes\r\nPublisher name:  Example Software\r\nPackage name:    ExampleNotes\r\nVersion:         4.2.1.0\r\nPublisher:       CN=Example Software, C=DK\r\n" +
+                "Architecture:    x64\r\nMinimum Windows: 10.0.17763.0\r\nContent:         12 files, 54.0 MB\r\n\r\nCapabilities:    runFullTrust\r\n\r\nApps:\r\n  ExampleNotes: VFS\\ProgramFilesX64\\Example Notes\\notes.exe\r\n\r\n" +
+                "Signature:       Not signed. Windows installs only signed packages. Sign it on the Sign page.\r\n";
+            analyzed = path.Text;
+            report.Box.Select(0, 0);
+            SetActions(".msix");
         }
 
         // The package for the next page: what the guess gives, or the bare file.
