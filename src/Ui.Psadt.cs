@@ -54,6 +54,7 @@ namespace PackVice
             AddHeadButton(create);
 
             FieldGrid g = new FieldGrid();
+            g.Add("Blueprint", new BlueprintBar(ApplyBlueprint));
             g.Heading("Installer");
             g.Add("Installer", installer, Ui.Button("Browse...", delegate { BrowseInstaller(); }));
             kindLabel.AutoSize = true;
@@ -225,6 +226,24 @@ namespace PackVice
             kindLabel.Text = j.IsMsi ? "Windows Installer package: PSADT installs it with Start-ADTMsiProcess." : "Setup program: PSADT runs it with Start-ADTProcess.";
             if (string.IsNullOrEmpty(output.Text)) output.Text = DefaultOutput();
             UpdatePreview();
+        }
+
+        void ApplyBlueprint(Blueprint b, bool overwrite)
+        {
+            List<string> changed = new List<string>();
+            BlueprintBar.Set(vendor, b.PsadtVendor, overwrite, "vendor", changed);
+            BlueprintBar.Set(author, b.PsadtAuthor, overwrite, "script author", changed);
+            if (pkg != null && !string.IsNullOrEmpty(b.PsadtLogo) && (overwrite || string.IsNullOrEmpty(pkg.IconPath)) && pkg.IconPath != b.PsadtLogo)
+            {
+                pkg.IconPath = b.PsadtLogo;
+                changed.Add("logo");
+            }
+            // The output box was filled with the default folder, so the blueprint's folder also replaces that.
+            string folder = b.OutputFor(vendor.Text.Trim(), appName.Text.Trim(), version.Text.Trim());
+            if (folder != null && appName.Text.Trim().Length > 0)
+                BlueprintBar.Set(output, Path.Combine(folder, "PSADT"), overwrite || output.Text == DefaultOutput(), "output folder", changed);
+            BlueprintBar.Remember(pkg == null ? null : pkg.LibraryAppId, b);
+            ShowDone(BlueprintBar.Summary(b, changed), "");
         }
 
         string DefaultOutput()
