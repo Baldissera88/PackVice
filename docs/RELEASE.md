@@ -120,7 +120,7 @@ The pictures in `README.md`, `CHANGELOG.md` and `docs/GUIDE.md` come from the ap
 PackVice.exe --page home --theme vice --size 1400x900 --shot docs/images/home.png
 ```
 
-The pictures are `home`, `publish`, `winget`, `library`, `sandbox`, `installed-apps`, `msi-compare`, `msi-editor`, `build-msi` and `settings`. Each picture has the name of its page, so `--page <name>` goes with `--shot docs/images/<name>.png`. Use `--scale 150` for a high-DPI picture, and `--select <text>` for a page with more than one state. A run with `--shot` shows made-up data, saves nothing to the registry, and makes no update check and no sign-in. Look at each picture before you commit it, make sure no real name, tenant, user or computer is in it, and remove pictures that no page links to.
+The pictures are `home`, `publish`, `winget`, `library`, `sandbox`, `installed-apps`, `msi-compare`, `msi-editor`, `build-msi`, `settings`, `capture` and `watch`. Each picture has the name of its page, so `--page <name>` goes with `--shot docs/images/<name>.png`. Use `--scale 150` for a high-DPI picture, and `--select <text>` for a page with more than one state. A run with `--shot` shows made-up data, saves nothing to the registry, and makes no update check and no sign-in. Look at each picture before you commit it, make sure no real name, tenant, user or computer is in it, and remove pictures that no page links to.
 
 ## Before a release: checklist
 

@@ -298,11 +298,13 @@ Before each run PackVice turns the VM off, goes back to the checkpoint, starts i
 
 Publish to Intune needs a passed test of the exact package: the install ended with a success code, the detection rule found the app, the uninstall ended with a success code, and the detection rule no longer found it. Leftovers are listed as warnings.
 
-PackVice recognizes "the exact package" by its contents, the commands and the detection rules, so building the same files again into a new `.intunewin` keeps the test, while any change to a file, a command or a rule needs a new test. Above the Publish button you see either *Tested: passed in Windows Sandbox on 24 December 2026 (this exact package)* or *Not tested* with **Test now**, which opens Test in Sandbox with the package and comes back to Publish.
+The test must also have run in the same context as the package: as SYSTEM for a system app, as the user for a user app. PackVice recognizes "the exact package" by its contents, the commands and the detection rules, so building the same files again into a new `.intunewin` keeps the test, while any change to a file, a command or a rule needs a new test. Above the Publish button you see either *Tested: passed in Windows Sandbox on 24 December 2026 (this exact package)* or *Not tested* with **Test now**, which opens Test in Sandbox with the package and comes back to Publish.
 
 In **Settings > Test before publish** you can allow **Publish without a test**. PackVice then asks before it publishes and records that it did. Policy `TestGate` = 1 makes the test required for everyone, 0 lets users choose. The same gate applies to the command line and the update watch.
 
 ## Capture an install
+
+![Capture an install with a setup file and Windows Sandbox](images/capture.png)
 
 **Capture an install** (under Build) turns a setup that cannot be made silent, or that you want to clean up, into an MSI or an MSIX.
 
@@ -336,6 +338,8 @@ Blueprints are `.pvblueprint` files. Policy `BlueprintFolder` points everyone to
 **Documentation** on a library version, **Save documentation** on a test result, and **Save documentation** after a publish write one document for the package: app and version, source file with hash and signature, commands, detection rules, requirements, the test result with leftovers and screenshots, the Intune settings and the version history. It is one HTML file that prints well (print it to PDF from the browser) and a Markdown file, in the `docs` folder of the app in the library. From the command line: `doc --app <name>`.
 
 ## Update watch
+
+![Update watch with four apps at different stages](images/watch.png)
 
 **Update watch** (under Intune) keeps library apps up to date in Intune, on your own PC, without a cloud service.
 
