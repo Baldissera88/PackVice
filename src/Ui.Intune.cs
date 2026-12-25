@@ -107,6 +107,14 @@ namespace PackVice
         // The create card starts over with this source folder, and with the setup file when there is one.
         void StartFrom(string folder, string setupPath)
         {
+            // The same setup or folder again (from Recent, or a second right-click) keeps what was typed in the form.
+            string sameFolder = setupPath != null ? Path.GetDirectoryName(Path.GetFullPath(setupPath)) : Path.GetFullPath(folder);
+            if (string.Equals(source.Text, sameFolder, StringComparison.OrdinalIgnoreCase)
+                && (setupPath == null || string.Equals(setup.Text, Path.GetFileName(setupPath), StringComparison.OrdinalIgnoreCase)))
+            {
+                Log("The form already holds " + sameFolder + ".");
+                return;
+            }
             package0 = null;
             madePackage = null;
             install.Text = uninstall.Text = productCode.Text = detectFile.Text = setup.Text = "";

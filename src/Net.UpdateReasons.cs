@@ -110,7 +110,8 @@ namespace PackVice
         // Automatic checks wait for the time GitHub gave; Check now may always try.
         public static bool ShouldSkip(DateTime? waitUntilUtc, DateTime nowUtc, bool manual)
         {
-            return !manual && waitUntilUtc.HasValue && nowUtc < waitUntilUtc.Value;
+            // A wait further away than GitHub ever asks for comes from a clock that was wrong when it was stored: ignored.
+            return !manual && waitUntilUtc.HasValue && nowUtc < waitUntilUtc.Value && waitUntilUtc.Value - nowUtc <= LongestWait;
         }
 
         public static UpdateFailure ForReply(UpdateReply a, DateTime nowUtc)

@@ -380,7 +380,7 @@ namespace PackVice
         }
 
         // Install on the notice in the Activity panel: asks GitHub again first, so a release whose files were attached after it
-        // was published still installs, and an older answer is not used.
+        // was published still installs. When that second look fails, the newer release already shown is installed (its files are still checked against SHA256SUMS.txt).
         void UpdateClicked()
         {
             if (installingUpdate) return;

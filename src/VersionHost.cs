@@ -73,10 +73,11 @@ namespace PackVice
         }
 
         // What Update installs after it looked at the release again: the new answer when it names a newer release, the
-        // one on the card when the look failed, nothing when GitHub now says this is the latest version.
+        // newer release on the card when the look failed, nothing when GitHub now says this is the latest version or
+        // nothing newer was found before.
         public static UpdateInfo PickForInstall(UpdateInfo shown, UpdateInfo fresh)
         {
-            if (fresh == null || fresh.Error != null) return shown;
+            if (fresh == null || fresh.Error != null) return shown != null && shown.Newer ? shown : null;
             return fresh.Newer ? fresh : null;
         }
 

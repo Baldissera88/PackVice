@@ -70,6 +70,10 @@ namespace PackVice.Tests
             T.Check(VersionHost.PickForInstall(shown, null) == shown, "a failed look keeps what was shown");
             fresh.Newer = false;
             T.Check(VersionHost.PickForInstall(shown, fresh) == null, "nothing to install when this is now the latest");
+            UpdateInfo notNewer = new UpdateInfo();
+            notNewer.Latest = AppInfo.Version;
+            T.Check(VersionHost.PickForInstall(notNewer, null) == null, "a failed look never installs an answer that was not newer");
+            T.Check(VersionHost.PickForInstall(null, null) == null, "a failed look with nothing shown installs nothing");
 
             T.Check(Updates.FirstCheckAfter == TimeSpan.Zero && Updates.CheckEvery == VersionCardModel.Every, "checks at once, then every 6 hours");
         }
@@ -127,6 +131,7 @@ namespace PackVice.Tests
             T.Equal(UpdateReasons.TimedOut, UpdateReasons.ForException(new WebException("x", WebExceptionStatus.Timeout)).Text, "timeout");
             T.Equal(UpdateReasons.NotReached, UpdateReasons.ForException(new IOException("x")).Text, "anything else");
             T.Check(UpdateReasons.ShouldSkip(reset, Noon, false) && !UpdateReasons.ShouldSkip(reset, Noon, true) && !UpdateReasons.ShouldSkip(reset, reset, false), "automatic checks wait, Check now does not");
+            T.Check(!UpdateReasons.ShouldSkip(Noon.AddDays(30), Noon, false), "a wait further away than a day (a clock that was wrong) is ignored");
             UpdateInfo info = new UpdateInfo();
             info.Error = UpdateReasons.NotTrusted;
             info.Detail = "TrustFailure";

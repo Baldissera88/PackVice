@@ -332,7 +332,13 @@ namespace PackVice
         public override void Open(string p)
         {
             if (Directory.Exists(p)) { AddFolder(p); return; }
-            if (p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) { WrapSetup(p); return; }
+            if (p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                // The same setup again (from Recent, or a second right-click) keeps what was typed in the form.
+                if (items.Count == 1 && string.Equals(items[0].Source, p, StringComparison.OrdinalIgnoreCase)) { Log("The form already holds " + Path.GetFileName(p) + "."); return; }
+                WrapSetup(p);
+                return;
+            }
             LoadProject(p);
         }
 

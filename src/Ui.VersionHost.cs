@@ -20,7 +20,13 @@ namespace PackVice
                 versionDriver = new VersionCardDriver(new CardHost(this), this);
                 if (IsShot) VersionHost.Shot(versionDriver.Model, options.UpdateState, AppInfo.Version, DateTime.Now);
                 FormClosed += delegate { versionDriver.Dispose(); };
-                UpdatesUi.Checked = delegate (UpdateInfo r) { versionDriver.Model.Learned(VersionHost.ToCard(r)); };
+                UpdatesUi.Checked = delegate (UpdateInfo r)
+                {
+                    // A check from About, Settings or Help counts as much as one of the window's own: Update then uses it.
+                    if (r != null && r.Error == null) UpdateFound(r);
+                    versionDriver.Model.Learned(VersionHost.ToCard(r));
+                    PlanRetry(r);
+                };
                 UpdatesUi.SettingChanged = delegate { versionDriver.Model.Refresh(); };
                 return versionDriver;
             }
@@ -53,6 +59,31 @@ namespace PackVice
         }
 
         const string DismissedKey = "UpdateBarDismissed";
+        // When GitHub asked PackVice to wait, one check comes at the time it gave, as the chip says ("It checks again after
+        // 10:42"), instead of only at the next 6-hour check.
+        System.Windows.Forms.Timer retryTimer;
+
+        void PlanRetry(UpdateInfo r)
+        {
+            if (r == null || !r.Wait || IsShot || versionDriver == null) return;
+            TimeSpan wait = r.RetryUtc - DateTime.UtcNow;
+            if (wait > UpdateReasons.LongestWait) return;
+            if (wait < TimeSpan.FromSeconds(5)) wait = TimeSpan.FromSeconds(5);
+            if (retryTimer == null)
+            {
+                retryTimer = new System.Windows.Forms.Timer();
+                retryTimer.Tick += Safe.Wrap(delegate
+                {
+                    retryTimer.Stop();
+                    if (versionDriver != null && Updates.Enabled && !installingUpdate) versionDriver.Model.CheckNow();
+                });
+            }
+            retryTimer.Stop();
+            // Plus a few seconds, so the check comes after GitHub's time, not just before it.
+            retryTimer.Interval = (int)Math.Min(int.MaxValue, wait.TotalMilliseconds + 3000);
+            retryTimer.Start();
+        }
+
 
         sealed class CardHost : IVersionHost
         {
@@ -124,7 +155,7 @@ namespace PackVice
                 if (f.installingUpdate && UpdatesUi.Last != null) { done(VersionHost.ToCard(UpdatesUi.Last)); return; }
                 Updates.CheckAsync(delegate (UpdateInfo r)
                 {
-                    f.SafeInvoke(delegate { f.UpdateFound(r); });
+                    f.SafeInvoke(delegate { f.UpdateFound(r); f.PlanRetry(r); });
                     done(VersionHost.ToCard(r));
                 }, f.versionDriver != null && f.versionDriver.Model.Manual);
             }
@@ -144,6 +175,11 @@ namespace PackVice
                     f.SafeInvoke(delegate
                     {
                         if (fresh != null && fresh.Error == null) f.UpdateFound(fresh);
+                        if (go == null && (fresh == null || fresh.Error != null))
+                        {
+                            f.Log("Update: " + (fresh != null ? fresh.Error : "GitHub could not be reached.") + " Try again later.");
+                            return;
+                        }
                         if (go == null)
                         {
                             f.pendingUpdate = null;
