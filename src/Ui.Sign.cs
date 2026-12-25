@@ -16,7 +16,7 @@ namespace PackVice
 
         public override string Id { get { return PageIds.Sign; } }
         public override string Title { get { return "Sign"; } }
-        public override string Hint { get { return "Sign EXE, DLL, MSI, MST and script files with your code signing certificate, and check signatures."; } }
+        public override string Hint { get { return "Sign EXE, DLL, MSI, MSIX and script files with your code signing certificate, and check signatures."; } }
 
         readonly CodePanel resultPanel = new CodePanel();
 
@@ -91,7 +91,7 @@ namespace PackVice
             using (OpenFileDialog d = new OpenFileDialog())
             {
                 d.Multiselect = true;
-                d.Filter = "Signable files|*.exe;*.dll;*.msi;*.mst;*.msp;*.ps1;*.psm1;*.psd1;*.vbs;*.js;*.wsf;*.cab;*.sys|All files|*.*";
+                d.Filter = "Signable files|*.exe;*.dll;*.msi;*.mst;*.msp;*.msix;*.appx;*.ps1;*.psm1;*.psd1;*.vbs;*.js;*.wsf;*.cab;*.sys|All files|*.*";
                 if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
                 foreach (string f in d.FileNames) AddFile(f);
             }
@@ -122,12 +122,45 @@ namespace PackVice
 
         void Sign()
         {
+            Sign(false);
+        }
+
+        // A package can only be signed with the certificate that its manifest names as publisher. The first file that
+        // does not match, in words, or null.
+        static string PublisherMismatch(List<string> list, SigningCert c, string pfxPath, string password)
+        {
+            string subject = null;
+            foreach (string file in list)
+            {
+                if (!MsixReader.IsPackage(file)) continue;
+                string publisher;
+                try
+                {
+                    publisher = MsixReader.Read(file).Publisher;
+                    if (subject == null) subject = pfxPath.Length > 0 ? Signer.PfxSubject(pfxPath, password) : c == null ? null : c.SubjectName;
+                }
+                // Signing says what is wrong with the file or the password.
+                catch (Exception) { continue; }
+                if (subject != null && !Signer.SameSubject(publisher, subject))
+                    return Path.GetFileName(file) + " names the publisher \"" + publisher + "\", but the certificate is \"" + subject + "\". Windows refuses the package. Build it again with the subject of the certificate as publisher.";
+            }
+            return null;
+        }
+
+        void Sign(bool anyPublisher)
+        {
             List<string> l = FileList();
             if (l.Count == 0) { Error(new ArgumentException("Add the files to sign.")); return; }
             SigningCert c = certs.SelectedItem as SigningCert;
             string pfxPath = pfx.Text.Trim().Trim('"');
             if (pfxPath.Length > 0 && !File.Exists(pfxPath)) { Error(new FileNotFoundException("The .pfx file was not found.")); return; }
             string pw = password.Text;
+            string mismatch = anyPublisher ? null : PublisherMismatch(l, c, pfxPath, pw);
+            if (mismatch != null)
+            {
+                ShowResult(ResultKind.Info, "The publisher and the certificate differ.", mismatch, new ResultAction("Sign anyway", Glyph.Shield, delegate { Sign(true); }));
+                return;
+            }
             string ts = timestamp.Text.Trim();
             Settings.Set("TimestampUrl", ts);
             if (c != null && pfxPath.Length == 0) Settings.Set("CertThumbprint", c.Thumbprint);

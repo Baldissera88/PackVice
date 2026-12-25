@@ -14,6 +14,8 @@ namespace PackVice
     {
         public string Source;
         public string RelativePath;
+        // A standard folder such as "ProgramFiles64" (CaptureTokens) that RelativePath is under. null: the install folder.
+        public string Root;
         public PackageFile() { }
         public PackageFile(string source, string relativePath) { Source = source; RelativePath = relativePath; }
     }
@@ -25,6 +27,42 @@ namespace PackVice
         public bool StartMenu = true;
         public bool Desktop;
         public string Arguments;
+        // The Root of the target file, and a folder under Programs for the Start menu shortcut.
+        public string Root;
+        public string Folder;
+    }
+
+    // One row of the Registry table. Name, Value and Key are as Windows Installer reads them: Name "+" with no Value
+    // only makes the key, a number is "#1", and [ ] are properties.
+    public class RegistrySpec
+    {
+        // 1 HKCU, 2 HKLM
+        public int Root = 2;
+        public string Key;
+        public string Name;
+        public string Value;
+        // Written by a 32-bit component, so to the 32-bit view.
+        public bool View32;
+    }
+
+    // A Windows service whose program is one of the files of the package.
+    public class ServiceSpec
+    {
+        // The program: the Root and RelativePath of a PackageFile
+        public string Root;
+        public string RelativePath;
+        public string Name;
+        public string DisplayName;
+        public string Description;
+        public string Arguments;
+        // null: LocalSystem
+        public string StartName;
+        // 2 automatic, 3 manual, 4 disabled
+        public int StartType = 3;
+        // 16 own process, 32 shared process
+        public int ServiceType = 16;
+        public int ErrorControl = 1;
+        public string[] Dependencies = new string[0];
     }
 
     public class MsiProject
@@ -40,6 +78,8 @@ namespace PackVice
         public bool HideInPrograms;
         public List<PackageFile> Files = new List<PackageFile>();
         public List<ShortcutSpec> Shortcuts = new List<ShortcutSpec>();
+        public List<RegistrySpec> Registry = new List<RegistrySpec>();
+        public List<ServiceSpec> Services = new List<ServiceSpec>();
         public string InstallCommand;
         public string UninstallCommand;
         public bool IgnoreExitCodes;
@@ -170,7 +210,19 @@ namespace PackVice
                 if (Path.GetExtension(f.RelativePath).Equals(".msi", StringComparison.OrdinalIgnoreCase) &&
                     (Mentions(p.InstallCommand, f.RelativePath) || Mentions(p.UninstallCommand, f.RelativePath)))
                     throw new ArgumentException("An MSI cannot run another MSI during its own installation. Use an MST transform for the MSI instead.");
-            if (p.Files.Count == 0 && string.IsNullOrWhiteSpace(p.InstallCommand))
+            foreach (PackageFile f in p.Files)
+            {
+                if (f.Root == null) continue;
+                CaptureToken t = CaptureTokens.Find(f.Root);
+                if (t == null || t.MsiDirectory == null) throw new ArgumentException("A per-machine MSI cannot install into " + f.Root + ".");
+                if (!p.Is64Bit && f.Root.EndsWith("64", StringComparison.Ordinal)) throw new ArgumentException("A 32-bit MSI cannot install into " + f.Root + ".");
+                foreach (string part in f.RelativePath.Split('\\', '/'))
+                    if (part.Length == 0 || part == "." || part == "..") throw new ArgumentException("This file name is not allowed: " + f.RelativePath);
+            }
+            foreach (RegistrySpec r in p.Registry)
+                if (string.IsNullOrEmpty(r.Key) || r.Key.Length > 255 || (r.Name != null && r.Name.Length > 255))
+                    throw new ArgumentException("A registry key or value name is empty or longer than 255 characters: " + r.Key);
+            if (p.Files.Count == 0 && p.Registry.Count == 0 && string.IsNullOrWhiteSpace(p.InstallCommand))
                 throw new ArgumentException("Add at least one file or an install command.");
             if (!string.IsNullOrEmpty(p.IconFile) && !p.IconFile.EndsWith(".ico", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("The product icon must be an .ico file.");
@@ -273,6 +325,24 @@ namespace PackVice
                 w.Exec("CREATE TABLE `Icon` (`Name` CHAR(72) NOT NULL, `Data` OBJECT NOT NULL PRIMARY KEY `Name`)");
         }
 
+        // The tables that only packages with registry values or services have.
+        static void CreateExtraSchema(IMsiWriter w, bool registry, bool services)
+        {
+            if (registry)
+                w.Exec("CREATE TABLE `Registry` (`Registry` CHAR(72) NOT NULL, `Root` SHORT NOT NULL, `Key` CHAR(255) NOT NULL LOCALIZABLE, `Name` CHAR(255) LOCALIZABLE, `Value` LONGCHAR LOCALIZABLE, `Component_` CHAR(72) NOT NULL PRIMARY KEY `Registry`)");
+            if (services)
+            {
+                w.Exec("CREATE TABLE `ServiceInstall` (`ServiceInstall` CHAR(72) NOT NULL, `Name` CHAR(255) NOT NULL, `DisplayName` CHAR(255) LOCALIZABLE, `ServiceType` LONG NOT NULL, `StartType` LONG NOT NULL, `ErrorControl` LONG NOT NULL, `LoadOrderGroup` CHAR(255), `Dependencies` CHAR(255), `StartName` CHAR(255), `Password` CHAR(255), `Arguments` CHAR(255), `Component_` CHAR(72) NOT NULL, `Description` CHAR(255) LOCALIZABLE PRIMARY KEY `ServiceInstall`)");
+                w.Exec("CREATE TABLE `ServiceControl` (`ServiceControl` CHAR(72) NOT NULL, `Name` CHAR(255) NOT NULL LOCALIZABLE, `Event` SHORT NOT NULL, `Arguments` CHAR(255) LOCALIZABLE, `Wait` SHORT, `Component_` CHAR(72) NOT NULL PRIMARY KEY `ServiceControl`)");
+            }
+        }
+
+        // The key of a file among all the folders of a package.
+        static string FileId(string root, string relativePath)
+        {
+            return (root ?? "") + "|" + relativePath;
+        }
+
         public static void Build(MsiProject p, IMsiWriter w, ICabMaker cab, string workDir, Action<string> log)
         {
             Validate(p);
@@ -290,6 +360,7 @@ namespace PackVice
             w.ImportIdt(workDir, "_ForceCodepage.idt");
 
             CreateSchema(w, hasShortcuts, hasCa, hasIcon);
+            CreateExtraSchema(w, p.Registry.Count > 0, p.Services.Count > 0);
             log("Tables created");
 
             // Properties
@@ -319,25 +390,36 @@ namespace PackVice
             Namer namer = new Namer();
             string pf = p.Root == InstallRoot.ProgramData ? "CommonAppDataFolder" : (p.Is64Bit ? "ProgramFiles64Folder" : "ProgramFilesFolder");
             Insert(w, "Directory", "Directory,DefaultDir", "TARGETDIR", "SourceDir");
-            Insert(w, "Directory", "Directory,Directory_Parent,DefaultDir", pf, "TARGETDIR", ".");
+            HashSet<string> standard = new HashSet<string>(StringComparer.Ordinal);
+            Action<string> declare = delegate (string folder)
+            {
+                if (standard.Add(folder)) Insert(w, "Directory", "Directory,Directory_Parent,DefaultDir", folder, "TARGETDIR", ".");
+            };
+            declare(pf);
             Insert(w, "Directory", "Directory,Directory_Parent,DefaultDir", "MANUFACTURERDIR", pf, namer.DirName(p.Manufacturer.Trim()));
             Insert(w, "Directory", "Directory,Directory_Parent,DefaultDir", "INSTALLDIR", "MANUFACTURERDIR", namer.DirName(p.ProductName.Trim()));
-            if (p.Shortcuts.Exists(s => s.StartMenu)) Insert(w, "Directory", "Directory,Directory_Parent,DefaultDir", "ProgramMenuFolder", "TARGETDIR", ".");
-            if (p.Shortcuts.Exists(s => s.Desktop)) Insert(w, "Directory", "Directory,Directory_Parent,DefaultDir", "DesktopFolder", "TARGETDIR", ".");
+            if (p.Shortcuts.Exists(s => s.StartMenu)) declare("ProgramMenuFolder");
+            if (p.Shortcuts.Exists(s => s.Desktop)) declare("DesktopFolder");
 
+            // Folders are made as they are needed, under the install folder or under a standard folder.
             Dictionary<string, string> dirKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            dirKeys[""] = "INSTALLDIR";
             int dirN = 0;
-            Func<string, string> dirKey = null;
-            dirKey = delegate (string rel)
+            Func<string, string, string> dirKey = null;
+            dirKey = delegate (string root, string rel)
             {
-                string k;
-                if (dirKeys.TryGetValue(rel, out k)) return k;
-                string pk = dirKey(RelDir(rel));
+                string k, id = FileId(root, rel);
+                if (dirKeys.TryGetValue(id, out k)) return k;
+                if (rel.Length == 0)
+                {
+                    if (root == null) return "INSTALLDIR";
+                    declare(root);
+                    return root;
+                }
+                string pk = dirKey(root, RelDir(rel));
                 string name = RelName(rel);
                 k = Ident("D", ++dirN, name);
                 Insert(w, "Directory", "Directory,Directory_Parent,DefaultDir", k, pk, namer.DirName(name));
-                dirKeys[rel] = k;
+                dirKeys[id] = k;
                 return k;
             };
 
@@ -354,11 +436,20 @@ namespace PackVice
             {
                 seq++;
                 FileInfo fi = new FileInfo(f.Source);
-                string dk = dirKey(RelDir(f.RelativePath));
+                CaptureToken token = f.Root == null ? null : CaptureTokens.Find(f.Root);
+                string dk = dirKey(token == null ? null : token.MsiDirectory, RelDir(f.RelativePath));
+                int attr = compAttr;
+                if (token != null)
+                {
+                    if (f.Root == "ProgramFiles" || f.Root == "CommonFiles" || f.Root == "System") attr = 0;
+                    // Files that other programs may use too are counted, so an uninstall leaves them while they are needed.
+                    if (f.Root.StartsWith("System", StringComparison.Ordinal) || f.Root.StartsWith("CommonFiles", StringComparison.Ordinal) || f.Root == "Windows") attr |= 8;
+                }
                 string fk = Ident("F", seq, RelName(f.RelativePath));
                 string ck = Ident("C", seq, RelName(f.RelativePath));
-                string cguid = Guid38(StableGuid(upgrade, "component|" + (p.Is64Bit ? "x64|" : "x86|") + p.Root + "|" + f.RelativePath.ToLowerInvariant()));
-                Insert(w, "Component", "Component,ComponentId,Directory_,Attributes,KeyPath", ck, cguid, dk, compAttr, fk);
+                string under = token == null ? p.Root.ToString() : "[" + token.Name + "]";
+                string cguid = Guid38(StableGuid(upgrade, "component|" + (p.Is64Bit ? "x64|" : "x86|") + under + "|" + f.RelativePath.ToLowerInvariant()));
+                Insert(w, "Component", "Component,ComponentId,Directory_,Attributes,KeyPath", ck, cguid, dk, attr, fk);
                 Insert(w, "FeatureComponents", "Feature_,Component_", "ProductFeature", ck);
                 string fileVersion = FileVersion(f.Source);
                 if (fileVersion != null)
@@ -366,8 +457,8 @@ namespace PackVice
                 else
                     Insert(w, "File", "File,Component_,FileName,FileSize,Attributes,Sequence", fk, ck, namer.FileName(RelName(f.RelativePath)), (int)fi.Length, 0, seq);
                 cabFiles.Add(new KeyValuePair<string, string>(fk, fi.FullName));
-                fileKeys[f.RelativePath] = fk;
-                compOfFile[f.RelativePath] = ck;
+                fileKeys[FileId(f.Root, f.RelativePath)] = fk;
+                compOfFile[FileId(f.Root, f.RelativePath)] = ck;
             }
             log("Added " + p.Files.Count + " file(s)");
 
@@ -376,19 +467,56 @@ namespace PackVice
             foreach (ShortcutSpec s in p.Shortcuts)
             {
                 string fk, ck;
-                if (!fileKeys.TryGetValue(s.RelativePath, out fk)) throw new ArgumentException("The shortcut target " + s.RelativePath + " is not in the package.");
-                ck = compOfFile[s.RelativePath];
-                string wk = dirKey(RelDir(s.RelativePath));
+                if (!fileKeys.TryGetValue(FileId(s.Root, s.RelativePath), out fk)) throw new ArgumentException("The shortcut target " + s.RelativePath + " is not in the package.");
+                ck = compOfFile[FileId(s.Root, s.RelativePath)];
+                CaptureToken token = s.Root == null ? null : CaptureTokens.Find(s.Root);
+                string wk = dirKey(token == null ? null : token.MsiDirectory, RelDir(s.RelativePath));
                 string name = string.IsNullOrWhiteSpace(s.Name) ? Path.GetFileNameWithoutExtension(RelName(s.RelativePath)) : s.Name.Trim();
                 foreach (string folder in new string[] { s.StartMenu ? "ProgramMenuFolder" : null, s.Desktop ? "DesktopFolder" : null })
                 {
                     if (folder == null) continue;
                     scN++;
                     object icon = hasIcon ? (object)"ProductIcon.ico" : null;
+                    string place = folder == "ProgramMenuFolder" && !string.IsNullOrEmpty(s.Folder) ? dirKey(folder, s.Folder) : folder;
                     Insert(w, "Shortcut", "Shortcut,Directory_,Name,Component_,Target,Arguments,Icon_,WkDir",
-                        Ident("S", scN, name), folder, namer.FileName(name), ck, "[#" + fk + "]", string.IsNullOrEmpty(s.Arguments) ? null : s.Arguments, icon, wk);
+                        Ident("S", scN, name), place, namer.FileName(name), ck, "[#" + fk + "]", string.IsNullOrEmpty(s.Arguments) ? null : s.Arguments, icon, wk);
                 }
             }
+
+            // Registry: one component for each key, so that its values come and go together
+            Dictionary<string, string> regComps = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            int regN = 0;
+            foreach (RegistrySpec r in p.Registry)
+            {
+                string id = "registry|" + (r.View32 || !p.Is64Bit ? "x86|" : "x64|") + r.Root + "|" + r.Key.ToLowerInvariant();
+                string rk = "RG" + (++regN).ToString("D6");
+                string ck;
+                if (!regComps.TryGetValue(id, out ck))
+                {
+                    ck = "R" + (regComps.Count + 1).ToString("D5");
+                    regComps[id] = ck;
+                    // Attribute 4: the key path is a registry value.
+                    Insert(w, "Component", "Component,ComponentId,Directory_,Attributes,KeyPath", ck, Guid38(StableGuid(upgrade, id)), "INSTALLDIR", (r.View32 ? 0 : compAttr) | 4, rk);
+                    Insert(w, "FeatureComponents", "Feature_,Component_", "ProductFeature", ck);
+                }
+                Insert(w, "Registry", "Registry,Root,Key,Name,Value,Component_", rk, r.Root, r.Key, string.IsNullOrEmpty(r.Name) ? null : r.Name, string.IsNullOrEmpty(r.Value) ? null : r.Value, ck);
+            }
+            if (p.Registry.Count > 0) log("Added " + p.Registry.Count + " registry value(s)");
+
+            // Services: the program of each is the key file of its component
+            int svN = 0;
+            foreach (ServiceSpec s in p.Services)
+            {
+                string ck;
+                if (!compOfFile.TryGetValue(FileId(s.Root, s.RelativePath), out ck)) throw new ArgumentException("The program of the service " + s.Name + " is not in the package.");
+                svN++;
+                string deps = s.Dependencies == null || s.Dependencies.Length == 0 ? null : string.Join("[~]", s.Dependencies) + "[~][~]";
+                Insert(w, "ServiceInstall", "ServiceInstall,Name,DisplayName,ServiceType,StartType,ErrorControl,Dependencies,StartName,Arguments,Component_,Description",
+                    Ident("SI", svN, s.Name), s.Name, Empty(s.DisplayName), s.ServiceType, s.StartType, s.ErrorControl, deps, Empty(s.StartName), Empty(s.Arguments), ck, Empty(s.Description));
+                // Stop on install and uninstall, remove on uninstall, and start an automatic service after the install.
+                Insert(w, "ServiceControl", "ServiceControl,Name,Event,Wait,Component_", Ident("SC", svN, s.Name), s.Name, 2 | 32 | 128 | (s.StartType == 2 ? 1 : 0), 1, ck);
+            }
+            if (svN > 0) log("Added " + svN + " service(s)");
 
             // Install and uninstall commands: deferred, as LocalSystem, working folder INSTALLDIR
             int caBase = 34 + 1024 + 2048 + (p.IgnoreExitCodes ? 64 : 0);
@@ -446,6 +574,18 @@ namespace PackVice
                 new object[] { "PublishProduct", null, 6400 },
                 new object[] { "InstallFinalize", null, 6600 },
             };
+            if (p.Registry.Count > 0)
+            {
+                exec.Add(new object[] { "RemoveRegistryValues", null, 2600 });
+                exec.Add(new object[] { "WriteRegistryValues", null, 5000 });
+            }
+            if (p.Services.Count > 0)
+            {
+                exec.Add(new object[] { "StopServices", "VersionNT", 1900 });
+                exec.Add(new object[] { "DeleteServices", "VersionNT", 2000 });
+                exec.Add(new object[] { "InstallServices", "VersionNT", 5800 });
+                exec.Add(new object[] { "StartServices", "VersionNT", 5900 });
+            }
             if (hasShortcuts)
             {
                 exec.Add(new object[] { "RemoveShortcuts", null, 3200 });
@@ -477,6 +617,8 @@ namespace PackVice
             w.Commit();
             log("Product code " + productCode);
         }
+
+        static string Empty(string s) { return string.IsNullOrEmpty(s) ? null : s; }
 
         // Relative paths in a package always use backslashes, on any platform.
         static string RelDir(string rel)
