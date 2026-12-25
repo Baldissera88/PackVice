@@ -40,6 +40,9 @@ namespace PackVice
         readonly Label problemsText = new Label();
         readonly Label entryHint = LocalUi.Muted("Select an entry to use it as the detection rule or uninstall command.");
         readonly Button testAgain;
+        Button saveDoc;
+        SandboxReport docReport;
+        SandboxVerdict docVerdict;
         readonly TableLayoutPanel fixPanel = new TableLayoutPanel();
         readonly Label fixText = new Label();
         readonly ComboBox fixPick = new ComboBox();
@@ -199,7 +202,9 @@ namespace PackVice
             foreach (string n in StepNames) steps.Items.Add(new ListViewItem(new string[] { n, "Waiting", "", "", "" }));
             g.Full(steps);
             testAgain = Ui.Button("Test again", delegate { Start(); });
-            g.Full(Ui.Row(testAgain));
+            saveDoc = Ui.Button("Save documentation", delegate { SaveDocumentation(); });
+            saveDoc.Visible = false;
+            g.Full(Ui.Row(testAgain, saveDoc));
 
             BuildWaitPanel();
             // The part of the page that stays usable while a test runs.
@@ -817,6 +822,7 @@ namespace PackVice
             problemsText.Visible = false;
             fixPanel.Visible = false;
             testAgain.Visible = false;
+            saveDoc.Visible = false;
             arp.Items.Clear();
             logs.Items.Clear();
             FitRows(arp, 2);
@@ -851,10 +857,21 @@ namespace PackVice
             FitRows(logs, 1);
             live.Text = rep.Done ? "The test is done." : rep.Closed ? "The Windows Sandbox window was closed before the test was finished." : "The test did not finish.";
             testAgain.Visible = true;
+            docReport = rep;
+            docVerdict = v;
+            saveDoc.Visible = true;
             waitPanel.Visible = false;
             waitingForUser = false;
             ShowFix(rep, uninstallRan || (pkg != null && !string.IsNullOrEmpty(pkg.UninstallCommand)));
             UpdateButtons();
+        }
+
+        void SaveDocumentation()
+        {
+            DocumentationUi.Save(this, pkg, docReport, docVerdict, delegate (List<string> files)
+            {
+                ShowDone("Saved the documentation.", files[0], OpenFolderAction(files[0], "Show the file"));
+            }, Error);
         }
 
         // The four rows of the step list from a report. waiting: the sandbox waits for the person, so the uninstall rows say so.

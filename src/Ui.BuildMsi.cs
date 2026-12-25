@@ -63,6 +63,7 @@ namespace PackVice
             stack.Add(msiNote);
 
             FieldGrid g = Parts.Grid();
+            g.Add("Blueprint", new BlueprintBar(ApplyBlueprint));
             g.Add("Product name", name);
             g.Add("Manufacturer", manufacturer);
             g.Add("Version", version, Label("major.minor.build"));
@@ -358,6 +359,16 @@ namespace PackVice
                 // A command without arguments is no guess: the form then starts with /S.
                 PrefillWrap(exe, string.IsNullOrEmpty(MsiProject.ArgumentsAfter(command, file)) ? null : command, null);
             });
+        }
+
+        void ApplyBlueprint(Blueprint b, bool overwrite)
+        {
+            List<string> changed = new List<string>();
+            BlueprintBar.Set(manufacturer, b.MsiManufacturer, overwrite, "manufacturer", changed);
+            string folder = b.OutputFor(manufacturer.Text.Trim(), name.Text.Trim(), version.Text.Trim());
+            if (folder != null && name.Text.Trim().Length > 0)
+                BlueprintBar.Set(output, Path.Combine(folder, PackageDoc.SafeName((name.Text.Trim() + " " + version.Text.Trim()).Trim()) + ".msi"), overwrite, "MSI file", changed);
+            ShowDone(BlueprintBar.Summary(b, changed), "");
         }
 
         static string MsiVersion(string v)

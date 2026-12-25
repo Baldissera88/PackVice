@@ -21,7 +21,7 @@ namespace PackVice
         readonly TextBox details = new TextBox();
         readonly Label empty = new Label();
         readonly ImageList icons = new ImageList();
-        Button change, useDefault, edit, setIcon, checkWinget, export, delete, buildWin, sandbox, publish, openSource, newVersionButton;
+        Button change, useDefault, edit, setIcon, checkWinget, export, delete, buildWin, sandbox, publish, openSource, newVersionButton, documentation;
         FlatButton headNew;
 
         LibraryStore store;
@@ -100,6 +100,7 @@ namespace PackVice
             newVersionButton = Ui.Primary("New version...", delegate { NewVersionOfSelected(); });
             buildWin = Ui.Button("Build .intunewin", delegate { BuildSelected(); });
             sandbox = Ui.Button("Test in Sandbox", delegate { HandOffSelected(PageIds.Sandbox, HandoffActions.Test); });
+            documentation = Ui.Button("Documentation", delegate { SaveDocumentation(); });
             publish = Ui.Button("Publish", delegate { ShowPublishMenu(); });
             openSource = Ui.Button("Open source folder", delegate { OpenSource(); });
 
@@ -147,7 +148,7 @@ namespace PackVice
             right.Controls.Add(versionList, 0, 2);
             right.Controls.Add(details, 0, 3);
             right.Controls.Add(Ui.Row(newVersionButton, edit, setIcon, checkWinget, export, delete), 0, 4);
-            right.Controls.Add(Ui.Row(buildWin, sandbox, publish, openSource), 0, 5);
+            right.Controls.Add(Ui.Row(buildWin, sandbox, documentation, publish, openSource), 0, 5);
 
             TableLayoutPanel split = new TableLayoutPanel();
             split.Dock = DockStyle.Fill;
@@ -473,7 +474,7 @@ namespace PackVice
             newVersionButton.Enabled = headNew.Enabled = app;
             edit.Enabled = setIcon.Enabled = export.Enabled = delete.Enabled = app;
             checkWinget.Enabled = app && !string.IsNullOrEmpty(SelectedApp.WingetId) && Services.Http != null && !Policy.IsOn(PolicyNames.DisableWinget);
-            buildWin.Enabled = sandbox.Enabled = ver;
+            buildWin.Enabled = sandbox.Enabled = documentation.Enabled = ver;
             publish.Enabled = ver && !Policy.IsOn(PolicyNames.DisableGraphSignIn);
             openSource.Enabled = ver && !string.IsNullOrEmpty(SelectedVersion.SourceFolder);
         }
@@ -735,6 +736,27 @@ namespace PackVice
                     ShowDone("Built the .intunewin of " + a.Name + " " + v.Version + ".", "It is kept with this version in the library.", new ResultAction("Publish to Intune", Glyph.Cloud, delegate { Publish(a, v, HandoffActions.PublishNew); }));
                 }
                 LoadApps(a.Id, null);
+            });
+        }
+
+        // ---------- documentation ----------
+
+        void SaveDocumentation()
+        {
+            LibraryApp a = SelectedApp;
+            LibraryVersion v = SelectedVersion;
+            if (a == null || v == null || store == null) return;
+            LibraryStore s = store;
+            List<string> files = null;
+            Run("Writing the documentation of " + a.Name + " " + v.Version, delegate ()
+            {
+                DocModel m = PackageDoc.Build(PackageDoc.ForLibrary(s, a, v, BlueprintStore.Default().List(null)));
+                files = PackageDoc.Write(m, PackageDoc.FolderFor(s, a), PackageDoc.SafeName(v.Version), true, true);
+            }, delegate
+            {
+                Usage.Count(UsageCounters.DocSave);
+                ShowDone("Saved the documentation of " + a.Name + " " + v.Version + ".", files[0], OpenFolderAction(files[0], "Show the file"));
+                DocumentationUi.Open(files[0]);
             });
         }
 

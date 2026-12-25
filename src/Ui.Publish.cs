@@ -59,7 +59,7 @@ namespace PackVice
         Label lblRunTitle, lblRunStatus;
         StepList stepList;
         PercentBar bar;
-        Button btnCancel, btnOpen, btnSave, btnAnother, btnDelete, btnRetry, btnBack;
+        Button btnCancel, btnOpen, btnSave, btnAnother, btnDelete, btnRetry, btnBack, btnDoc;
         bool publishing;
         CancellationTokenSource cts;
         // The work that the busy strip shows, and what Intune is waited for: the words and the seconds are made once a second.
@@ -201,6 +201,7 @@ namespace PackVice
 
             // 3. App information
             FieldGrid g3 = new FieldGrid();
+            g3.Add("Blueprint", new BlueprintBar(ApplyBlueprint));
             txtName = g3.Add("Name", T(""));
             txtPublisher = g3.Add("Publisher", T(""));
             txtVersion = g3.Add("Version", T(""));
@@ -347,7 +348,8 @@ namespace PackVice
             btnDelete = Ui.Button("Delete the app that was made", delegate { DeleteHalfMade(); });
             btnRetry = Ui.Primary("Try again", delegate { Retry(); });
             btnBack = Ui.Button("Back to the form", delegate { BackToForm(); });
-            g.Full(Ui.Row(btnCancel, btnOpen, btnSave, btnAnother, btnRetry, btnDelete, btnBack));
+            btnDoc = Ui.Button("Save documentation", delegate { SaveDocumentation(); });
+            g.Full(Ui.Row(btnCancel, btnOpen, btnSave, btnDoc, btnAnother, btnRetry, btnDelete, btnBack));
             AddCard(progressStack, "Publishing", g);
         }
 
@@ -951,6 +953,15 @@ namespace PackVice
             return p;
         }
 
+        void ApplyBlueprint(Blueprint b, bool overwrite)
+        {
+            AppPackage p = Collect();
+            List<string> changed = b.Apply(p, overwrite);
+            Fill(p);
+            BlueprintBar.Remember(p.LibraryAppId, b);
+            ShowDone(BlueprintBar.Summary(b, changed), "");
+        }
+
         // Writes a package into the form.
         void Fill(AppPackage p)
         {
@@ -1322,6 +1333,7 @@ namespace PackVice
             btnCancel.Visible = cancel;
             btnOpen.Visible = open;
             btnSave.Visible = save;
+            btnDoc.Visible = save;
             btnAnother.Visible = another;
             btnRetry.Visible = retry;
             btnDelete.Visible = delete;
@@ -1600,6 +1612,17 @@ namespace PackVice
         {
             if (lastResult == null || lastResult.Package == null) return;
             Go(PageIds.Library, Handoff.ForPackage(HandoffActions.SaveToLibrary, lastResult.Package));
+        }
+
+        void SaveDocumentation()
+        {
+            if (lastResult == null || lastResult.Package == null) return;
+            AppPackage p = lastResult.Package.Clone();
+            p.IntuneAppId = lastResult.AppId;
+            DocumentationUi.Save(this, p, null, null, delegate (List<string> files)
+            {
+                ShowDone("Saved the documentation.", files[0], OpenFolderAction(files[0], "Show the file"));
+            }, Error);
         }
 
         protected override void OnThemeChanged(Theme t)

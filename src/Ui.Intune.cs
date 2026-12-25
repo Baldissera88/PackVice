@@ -38,6 +38,7 @@ namespace PackVice
             stack.Add(new Card("Create .intunewin", g));
 
             FieldGrid a = Parts.Grid();
+            a.Add("Blueprint", new BlueprintBar(ApplyBlueprint));
             a.Add("Install command", install);
             a.Add("Uninstall command", uninstall);
             a.Add("MSI product code", productCode);
@@ -150,6 +151,22 @@ namespace PackVice
             setup.Text = Path.GetFileName(setupPath);
             outFolder.Text = Path.Combine(Path.GetDirectoryName(source.Text.TrimEnd('\\', '/')) ?? source.Text, "Intune");
             Log("Check that " + source.Text + " holds only the files the setup needs before you create the package.");
+        }
+
+        void ApplyBlueprint(Blueprint b, bool overwrite)
+        {
+            AppPackage p = Collect();
+            List<string> changed = b.Apply(p, overwrite);
+            package0 = p;
+            if (changed.Contains("detection rule"))
+            {
+                // The rule is the product code now, so the file is not added to it again.
+                productCode.Text = p.ProductCode;
+                detectFile.Text = "";
+            }
+            BlueprintBar.Set(outFolder, b.OutputFor(p.Publisher, p.Name, p.Version), overwrite, "output folder", changed);
+            BlueprintBar.Remember(p.LibraryAppId, b);
+            ShowDone(BlueprintBar.Summary(b, changed), "");
         }
 
         // The commands and the detection of a package go into the fields.
