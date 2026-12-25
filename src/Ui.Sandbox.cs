@@ -459,6 +459,8 @@ namespace PackVice
                 setup.Text = pkg.SetupFile ?? "";
                 install.Text = pkg.InstallCommand ?? "";
                 uninstall.Text = pkg.UninstallCommand ?? "";
+                // Only a test that runs the way Intune runs the package counts for Publish.
+                asSystem.Checked = pkg.Context == InstallContext.System;
                 ShowRules();
                 UpdateButtons();
                 Log("Ready to test " + (pkg.Name ?? "the package") + ".");

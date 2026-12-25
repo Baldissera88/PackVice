@@ -143,6 +143,7 @@ namespace PackVice
             Directory.CreateDirectory(run.ToolsFolder);
             Directory.CreateDirectory(run.ResultsFolder);
             Directory.CreateDirectory(run.PackageFolder);
+            SandboxRunner.Prune(root, run.RunFolder);
             if (o.CopyFolder)
             {
                 if (log != null) log("Copying the folder of the setup file.");
@@ -160,9 +161,15 @@ namespace PackVice
             // A byte order mark, so Windows PowerShell 5.1 reads the file as UTF-8.
             SafeIo.WriteAtomic(Path.Combine(run.ToolsFolder, "run.ps1"), "\uFEFF" + CaptureScripts.Run(), new UTF8Encoding(false));
             SafeIo.WriteAtomic(Path.Combine(run.ToolsFolder, "config.json"), CaptureScripts.Config(Path.GetFileName(setup), o.Arguments, o.Silent), new UTF8Encoding(false));
+            // The machine gets the networking from Settings and the policy. Nothing is uninstalled, and the time limit of a
+            // Hyper-V machine (four steps and 30 minutes) is at least three hours, longer than the wait for Done installing.
+            SandboxOptions so = SandboxOptions.FromSettings();
+            so.Target = run.Kind;
+            so.Uninstall = UninstallMode.None;
+            so.TimeoutMinutes = Math.Max(so.TimeoutMinutes, 40);
+            run.State = so;
             if (run.Kind == TestEnvKind.WindowsSandbox)
             {
-                SandboxOptions so = SandboxOptions.FromSettings();
                 SafeIo.WriteAtomic(Path.Combine(run.RunFolder, "PackVice.wsb"), WsbFile.Build(so, run.RunFolder, run.PackageFolder), new UTF8Encoding(false));
             }
             return run;
@@ -184,6 +191,13 @@ namespace PackVice
             if (run.Kind == TestEnvKind.HyperV) throw new InvalidOperationException("Hyper-V is not available in this build. Choose Windows Sandbox.");
             StartWindowsSandbox(run);
             return null;
+        }
+
+        // Why the test machine gave up before the capture was done, or null when it did not say.
+        public static string Failure(ITestEnvironment env, TestEnvRun run, SandboxReport report)
+        {
+            IEnvironmentFailure f = env as IEnvironmentFailure;
+            return f == null || run == null || report.Done ? null : f.Failure(run);
         }
 
         // The capture of a finished run. Throws with what the test machine said when there is none.

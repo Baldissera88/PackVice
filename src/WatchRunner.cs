@@ -48,6 +48,7 @@ namespace PackVice
         public Action<LibraryApp, AppPackage> ApplyBlueprint;
 
         IJob job;
+        bool unattended;
         IGraphClient graph;
         IWingetCatalog catalog;
 
@@ -85,6 +86,16 @@ namespace PackVice
             catch (Exception) { return null; }
         };
 
+        // The pilot group of Watch settings, else the one in the app's blueprint. A value that is no ID is returned as it is.
+        public static string PilotGroupOf(LibraryApp app, WatchConfig c)
+        {
+            string id = Guids.Clean(c.PilotGroup);
+            if (id != null) return id;
+            Blueprint bp = BlueprintFor(app);
+            if (bp != null) id = Guids.Clean(bp.PilotGroupId);
+            return id ?? c.PilotGroup;
+        }
+
         // Like the Winget page: the index names the newest version also when GitHub allows no more requests.
         IWingetCatalog DefaultCatalog()
         {
@@ -102,6 +113,8 @@ namespace PackVice
         public List<WatchAppResult> Run(WatchRunOptions o, IJob runJob)
         {
             job = runJob;
+            // Run next step in the window is pressed by a person; the command line and the scheduled task are not.
+            unattended = !o.Manual || Cli.Running;
             graph = null;
             catalog = null;
             List<WatchAppResult> results = new List<WatchAppResult>();
@@ -176,9 +189,10 @@ namespace PackVice
             if (!o.DryRun) s.Save(folder);
 
             bool manual = o.Manual;
+            string pilotGroup = PilotGroupOf(app, c);
             for (int i = 0; i < o.MaxSteps && !o.DryRun && !o.CheckOnly; i++)
             {
-                WatchDecision d = WatchPlanner.Next(c, s, Clock(), manual);
+                WatchDecision d = WatchPlanner.Next(c, s, Clock(), manual, pilotGroup);
                 if (d.Step == WatchStep.None) break;
                 if (s.Stage == WatchStage.Blocked)
                 {
@@ -212,7 +226,7 @@ namespace PackVice
             res.Newest = s.SourceNewest;
             res.Stage = s.Stage;
             res.LastCheckUtc = s.LastCheckUtc;
-            res.Next = WatchPlanner.Next(c, s, Clock(), false).Text;
+            res.Next = WatchPlanner.Next(c, s, Clock(), false, pilotGroup).Text;
             if (res.Error == null) res.Error = s.LastError;
             return res;
         }
@@ -465,6 +479,8 @@ namespace PackVice
             if (env == null) throw new BlockedException(NoTesting);
             ITestRecordStore records = PublishGate.Store();
             if (records == null) throw new BlockedException("Test records cannot be saved in this build.");
+            HyperVEnvironment vm = env as HyperVEnvironment;
+            if (vm != null) vm.Unattended = unattended;
             TestEnvStatus status = env.Check();
             if (status != null && !status.Ready) throw new LaterException("The test cannot run now. " + status.Problem, CliExit.NoEnvironment);
 
@@ -473,17 +489,29 @@ namespace PackVice
             o.Discover = false;
             o.Uninstall = UninstallMode.Right;
             o.CloseWhenDone = true;
+            o.AsSystem = p.Context == InstallContext.System;
             string fingerprint = Automation.Fingerprint(p.IntuneWinPath, p, null);
             SandboxReport report;
             try { report = RunTest(env, o, job); }
             catch (NotSupportedException) { throw new BlockedException(NoTesting); }
 
-            SandboxVerdict verdict = report.Verdict(p.ReturnCodes);
-            TestRecord record = TestRecord.FromReport(report, verdict, fingerprint, env.Title);
-            record.IntuneWinSha256 = LibraryStore.HashFile(p.IntuneWinPath);
-            record.LibraryAppId = app.Id;
-            record.Version = v.Version;
-            records.Save(record);
+            // TestRunner has saved the record of this run; it is only made here when it could not.
+            TestRecord record = string.IsNullOrEmpty(report.Folder) ? null : records.All(fingerprint).Find(delegate (TestRecord x)
+            {
+                return string.Equals(x.ResultsFolder, report.Folder, StringComparison.OrdinalIgnoreCase);
+            });
+            if (record == null)
+            {
+                record = TestRecorder.From(report, o, fingerprint, env.Kind, false);
+                record.IntuneWinSha256 = LibraryStore.HashFile(p.IntuneWinPath);
+                record.LibraryAppId = app.Id;
+                record.Version = v.Version;
+                records.Save(record);
+            }
+            // Not finished is not failed: the version stays where it is and is tested again.
+            if (record.Outcome == TestRecord.Incomplete)
+                throw new LaterException("The test of " + v.Version + " did not finish and is tried again at the next run. "
+                    + (record.Problems.Count > 0 ? record.Problems[0] : ""), CliExit.Failed);
             if (!record.PassesGate)
             {
                 string why = record.Problems.Count > 0 ? record.Problems[0] : "The test did not finish.";
@@ -508,13 +536,7 @@ namespace PackVice
             AppAssignment pilot = new AppAssignment();
             pilot.Intent = AssignmentIntent.Required;
             pilot.Target = AssignmentTarget.Group;
-            pilot.GroupId = Guids.Clean(c.PilotGroup);
-            // No pilot group in Watch settings: the one in the app's blueprint.
-            if (pilot.GroupId == null)
-            {
-                Blueprint bp = BlueprintFor(app);
-                if (bp != null) pilot.GroupId = Guids.Clean(bp.PilotGroupId);
-            }
+            pilot.GroupId = Guids.Clean(PilotGroupOf(app, c));
             if (pilot.GroupId == null) throw new LaterException("The pilot group is not a group object ID. Set it in Watch settings.", CliExit.Usage);
             p.Assignments = new List<AppAssignment>();
             p.Assignments.Add(pilot);
@@ -528,8 +550,13 @@ namespace PackVice
 
             ITestRecordStore records = PublishGate.Store();
             string gateFingerprint = Automation.Fingerprint(p.IntuneWinPath, p, null);
-            GateResult gate = PublishGate.Check(gateFingerprint, records);
-            if (!gate.Allowed) throw new LaterException(gate.Reason, CliExit.GateBlocked);
+            GateResult gate = PublishGate.Check(gateFingerprint, records, p.Context);
+            if (!gate.Allowed)
+            {
+                // No test of the package as it is now (commands or rules were edited): the next run tests it again.
+                if (gate.Record == null) s.Stage = WatchStage.Built;
+                throw new LaterException(gate.Reason, CliExit.GateBlocked);
+            }
             if (gate.Overridden) TestGate.RecordOverride(gateFingerprint, app.Name);
 
             IGraphClient g = Graph(app);

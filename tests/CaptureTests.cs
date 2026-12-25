@@ -601,6 +601,36 @@ namespace PackVice.Tests
                 CaptureFile.SaveFolder(Captured(), folder);
                 CaptureData d = CaptureRunner.Read(run, o, new string[] { "notes.exe" });
                 T.Check(d.SetupFile == "setup & more.exe" && File_(d, Exe).Reason == CaptureFilters.Yours, "read: the setup and your exclusions");
+
+                // Hyper-V: the networking policy and a time limit longer than the wait, and the reason when it gives up.
+                Func<string, object> policy = Policy.Source;
+                try
+                {
+                    Policy.Source = delegate (string n) { return n == PolicyNames.DisableSandboxNetworking ? (object)1 : null; };
+                    TestEnvRun off = CaptureRunner.Prepare(o, root, self, null);
+                    HyperVConfig machineConfig = new HyperVConfig();
+                    machineConfig.Vm = "Win11-Test";
+                    HyperVEnvironment vm = new HyperVEnvironment(machineConfig);
+                    vm.ReadFacts = delegate { HyperVFacts f = new HyperVFacts(); f.Elevated = true; return f; };
+                    vm.Launch = delegate { return delegate { return false; }; };
+                    vm.Start(off, null);
+                    string script = File.ReadAllText(Path.Combine(off.RunFolder, HyperVScripts.HostFile));
+                    T.Check(script.Contains("$networking = $false"), "hyper-v capture: the policy turns networking off");
+                    int at = script.IndexOf("$maxMinutes = ", StringComparison.Ordinal) + "$maxMinutes = ".Length;
+                    T.Check(int.Parse(script.Substring(at, script.IndexOf('\r', at) - at)) >= 180, "hyper-v capture: at least three hours");
+                    SandboxReport ended = new SandboxReport();
+                    T.Check(CaptureRunner.Failure(vm, off, ended) == null, "hyper-v capture: no reason yet");
+                    Directory.CreateDirectory(Path.Combine(off.ResultsFolder, "_host"));
+                    File.WriteAllText(Path.Combine(off.ResultsFolder, "_host", "status.json"), "{\"ok\":false,\"error\":\"The checkpoint was not found.\"}");
+                    T.Equal("The checkpoint was not found.", CaptureRunner.Failure(vm, off, ended), "hyper-v capture: the real error");
+                }
+                finally { Policy.Source = policy; }
+
+                // Old run folders go, the new one stays.
+                string many = Path.Combine(dir, "many");
+                for (int i = 0; i < 14; i++) Directory.CreateDirectory(Path.Combine(many, "20200101-0000" + i.ToString("00") + "-aaaaaa"));
+                TestEnvRun latest = CaptureRunner.Prepare(o, many, self, null);
+                T.Check(Directory.GetDirectories(many).Length == 10 && Directory.Exists(latest.RunFolder), "prepare: keeps ten runs");
             }
             finally
             {

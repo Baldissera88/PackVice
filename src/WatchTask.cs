@@ -31,6 +31,23 @@ namespace PackVice
             return !any;
         }
 
+        // A task that runs with a password has no desktop, so tests in Windows Sandbox cannot run in it. The logon type is
+        // chosen when the task is installed; this says when an app has changed since. null: nothing to say.
+        public static string DesktopWarning(IEnumerable<LibraryApp> apps)
+        {
+            List<string> names = new List<string>();
+            foreach (LibraryApp a in apps)
+            {
+                WatchConfig c = WatchConfig.Read(a);
+                if (c != null && c.Environment != "hyperv") names.Add(a.Name);
+            }
+            if (names.Count == 0) return null;
+            RunResult r = Schtasks("/Query /TN \"" + Name + "\" /XML", false);
+            if (!r.Started || r.ExitCode != 0 || (r.Output ?? "").IndexOf("<LogonType>Password</LogonType>", StringComparison.OrdinalIgnoreCase) < 0) return null;
+            return "The scheduled task also runs when you are not signed in, but " + string.Join(", ", names.ToArray())
+                + (names.Count == 1 ? " is" : " are") + " tested in Windows Sandbox, which needs your desktop. Install the task again (Schedule).";
+        }
+
         public static bool TryTime(string text, out TimeSpan at)
         {
             DateTime t;

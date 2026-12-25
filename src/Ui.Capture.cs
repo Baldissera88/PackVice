@@ -264,7 +264,15 @@ namespace PackVice
         {
             TestEnvRun r = run;
             CaptureOptions o = options;
+            // Asked before Stop, which forgets the environment.
+            string why = CaptureRunner.Failure(environment, r, report);
             Stop();
+            if (why != null)
+            {
+                ShowState(State.Start);
+                ShowResult(ResultKind.Failed, "The capture stopped in the virtual machine.", why);
+                return;
+            }
             if (report.Closed && !report.Done)
             {
                 ShowState(State.Start);

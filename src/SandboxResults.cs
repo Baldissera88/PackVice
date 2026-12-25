@@ -76,6 +76,8 @@ namespace PackVice
         // Paths relative to the results folder
         public List<string> Logs = new List<string>();
         public string Error;
+        // When the run started and ended by the clock of this PC. null for a report that was only read from disk.
+        public DateTime? HostStartedUtc, HostEndedUtc;
         // right (the default, also for old results), wait or none: what the person chose for the uninstall
         public string Mode = "right";
         // The sandbox window was closed before Finish. The report ends where the sandbox stopped.

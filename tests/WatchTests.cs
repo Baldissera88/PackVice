@@ -183,6 +183,85 @@ namespace PackVice.Tests
             using (SHA256 h = SHA256.Create()) return BitConverter.ToString(h.ComputeHash(b)).Replace("-", "").ToLowerInvariant();
         }
 
+        static void ReviewFixes(LibraryStore store, LibraryApp app, WatchRunner runner, Web web, AutomationTests.Records saved, AutomationTests.Graph graph)
+        {
+            T.Equal("sandbox", saved.Saved[0].Environment, "the record names the environment by its key");
+            Func<ITestEnvironment, SandboxOptions, IJob, SandboxReport> passing = runner.RunTest;
+            File.Delete(Path.Combine(store.FolderOf(app), WatchState.FileName));
+            web.File = Encoding.ASCII.GetBytes("version six");
+            web.Releases = Release("6.0.0", Sha(web.File));
+
+            // A test that never got to the install is tried again, not blocked.
+            runner.RunTest = delegate (ITestEnvironment env, SandboxOptions o, IJob job)
+            {
+                SandboxReport r = new SandboxReport();
+                r.Done = true;
+                r.Error = "The machine did not start.";
+                return r;
+            };
+            WatchAppResult res = runner.Run(new WatchRunOptions(), new Quiet())[0];
+            T.Check(res.Stage == WatchStage.Built && res.Code == CliExit.Failed && res.Error.Contains("did not finish"), "no install: later: " + res.Stage + " " + res.Error);
+
+            // The record that the runner saved is used; no second one.
+            int before = saved.Saved.Count;
+            runner.RunTest = delegate (ITestEnvironment env, SandboxOptions o, IJob job)
+            {
+                SandboxReport r = passing(env, o, job);
+                r.Folder = "run-six";
+                saved.Save(TestRecorder.From(r, o, Automation.Fingerprint(o.Package.IntuneWinPath, o.Package, null), env.Kind, false));
+                return r;
+            };
+            // Then the gate knows no test of the package as it is: it goes back to Built.
+            Func<string, ITestRecordStore, InstallContext, GateResult> check = PublishGate.Check;
+            PublishGate.Check = delegate
+            {
+                GateResult g = new GateResult();
+                g.Reason = "Not tested.";
+                return g;
+            };
+            int calls = graph.Calls.Count;
+            res = runner.Run(new WatchRunOptions(), new Quiet())[0];
+            PublishGate.Check = check;
+            T.Equal(before + 1, saved.Saved.Count, "one record for one run");
+            T.Check(res.Stage == WatchStage.Built && res.Code == CliExit.GateBlocked && graph.Calls.Count == calls, "no test for the fingerprint: test again: " + res.Stage + " " + res.Error);
+            runner.RunTest = passing;
+
+            // The pilot group of the blueprint is known before the planner asks for one.
+            Func<LibraryApp, Blueprint> blueprints = WatchRunner.BlueprintFor;
+            try
+            {
+                Blueprint bp = new Blueprint();
+                bp.PilotGroupId = Pilot;
+                WatchRunner.BlueprintFor = delegate { return bp; };
+                WatchConfig c = new WatchConfig();
+                c.AutoPublish = true;
+                WatchState s = new WatchState();
+                s.Stage = WatchStage.Tested;
+                T.Equal(Pilot, WatchRunner.PilotGroupOf(app, c), "pilot group from the blueprint");
+                T.Check(WatchPlanner.Next(c, s, DateTime.UtcNow, false, WatchRunner.PilotGroupOf(app, c)).Step == WatchStep.Publish, "and the planner publishes");
+            }
+            finally { WatchRunner.BlueprintFor = blueprints; }
+
+            // A password task cannot run a Windows Sandbox test.
+            Func<string, bool, RunResult> schtasks = WatchTask.Schtasks;
+            try
+            {
+                string logon = "Password";
+                WatchTask.Schtasks = delegate (string a, bool own)
+                {
+                    RunResult rr = new RunResult();
+                    rr.Started = true;
+                    rr.Output = "<Task><LogonType>" + logon + "</LogonType></Task>";
+                    return rr;
+                };
+                List<LibraryApp> apps = store.List(null);
+                T.Check((WatchTask.DesktopWarning(apps) ?? "").Contains("Install the task again"), "task with a password: warned");
+                logon = "InteractiveToken";
+                T.Check(WatchTask.DesktopWarning(apps) == null, "task in the session: nothing to say");
+            }
+            finally { WatchTask.Schtasks = schtasks; }
+        }
+
         static void WholeWay()
         {
             string work = Path.Combine(Path.GetTempPath(), "pv-watch-" + Guid.NewGuid().ToString("N").Substring(0, 8));
@@ -190,7 +269,7 @@ namespace PackVice.Tests
             Func<string, object> policy = Policy.Source;
             Func<LibraryStore> libraries = LibraryHooks.StoreFactory;
             Func<ITestRecordStore> records = PublishGate.Store;
-            Func<string, ITestRecordStore, GateResult> check = PublishGate.Check;
+            Func<string, ITestRecordStore, InstallContext, GateResult> check = PublishGate.Check;
             Func<ITokenSource, Action<string>, IGraphClient> graphs = Automation.Graph;
             Func<IBlobTransport> blobs = Automation.Blob;
             try
@@ -318,6 +397,8 @@ namespace PackVice.Tests
                 int made = graph.Calls.FindAll(delegate (string x) { return x == "POST /beta/deviceAppManagement/mobileApps"; }).Count;
                 res = runner.Run(new WatchRunOptions(), new Quiet())[0];
                 T.Check(res.Stage == WatchStage.PilotPublished && graph.Calls.FindAll(delegate (string x) { return x == "POST /beta/deviceAppManagement/mobileApps"; }).Count == made, "no second app");
+
+                ReviewFixes(store, app, runner, web, saved, graph);
 
                 Policy.Source = delegate (string n) { return n == PolicyNames.DisableUpdateWatch ? (object)1 : null; };
                 try { runner.Run(new WatchRunOptions(), new Quiet()); T.Check(false, "policy"); }

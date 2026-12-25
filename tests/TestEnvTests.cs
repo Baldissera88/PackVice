@@ -78,6 +78,7 @@ namespace PackVice.Tests
                 Library(work);
                 IntuneWinFingerprint(work);
                 Command(work);
+                ReviewFixes(work);
             }
             finally
             {
@@ -316,29 +317,29 @@ namespace PackVice.Tests
             string fp = "pv1:" + new string('b', 64);
             DateTime t = new DateTime(2026, 12, 24, 10, 0, 0, DateTimeKind.Utc);
 
-            GateResult g = TestGate.Check(fp, store);
+            GateResult g = TestGate.Check(fp, store, InstallContext.System);
             T.Check(!g.Allowed && !g.Overridden && g.Reason == "Not tested. Publish needs a passed test of this exact package.", "gate: on by default");
             settings.Set(PrefKeys.PublishWithoutTest, "1");
-            g = TestGate.Check(fp, store);
+            g = TestGate.Check(fp, store, InstallContext.System);
             T.Check(g.Allowed && g.Overridden && g.Reason.StartsWith("Not tested.", StringComparison.Ordinal), "gate: the setting allows");
             Policy.Source = delegate (string n) { return n == PolicyNames.TestGate ? (object)1 : null; };
-            g = TestGate.Check(fp, store);
+            g = TestGate.Check(fp, store, InstallContext.System);
             T.Check(!g.Allowed && TestGate.Locked && !TestGate.OverrideAllowed, "gate: policy 1 beats the setting");
             Policy.Source = delegate (string n) { return n == PolicyNames.TestGate ? (object)0 : null; };
-            T.Check(TestGate.Check(fp, store).Allowed, "gate: policy 0 lets the person choose");
+            T.Check(TestGate.Check(fp, store, InstallContext.System).Allowed, "gate: policy 0 lets the person choose");
             Policy.Source = delegate { return null; };
             settings.Set(PrefKeys.PublishWithoutTest, "0");
 
             store.Save(Record(fp, TestRecord.Passed, true, t, "a"));
-            g = TestGate.Check(fp, store);
+            g = TestGate.Check(fp, store, InstallContext.System);
             T.Check(g.Allowed && !g.Overridden && g.Record != null && g.Reason.StartsWith("Tested: passed in Windows Sandbox on 24 Dec 2026", StringComparison.Ordinal), "gate: passed: " + g.Reason);
             store.Save(Record(fp, TestRecord.Passed, false, t.AddHours(1), "b"));
-            T.Check(TestGate.Check(fp, store).Allowed, "gate: a later run without uninstall takes nothing back");
+            T.Check(TestGate.Check(fp, store, InstallContext.System).Allowed, "gate: a later run without uninstall takes nothing back");
             store.Save(Record(fp, TestRecord.Failed, false, t.AddHours(2), "c"));
-            g = TestGate.Check(fp, store);
+            g = TestGate.Check(fp, store, InstallContext.System);
             T.Check(!g.Allowed && g.Reason.StartsWith("The last test of this exact package failed", StringComparison.Ordinal), "gate: a later failure blocks");
-            T.Check(!TestGate.Check(null, store).Allowed, "gate: no fingerprint, no pass");
-            T.Check(!TestGate.Check("pv1:" + new string('c', 64), store).Allowed, "gate: another package");
+            T.Check(!TestGate.Check(null, store, InstallContext.System).Allowed, "gate: no fingerprint, no pass");
+            T.Check(!TestGate.Check("pv1:" + new string('c', 64), store, InstallContext.System).Allowed, "gate: another package");
 
             TestGate.RecordOverride(fp, "Example\tNotes\r\n");
             string log = File.ReadAllText(TestGate.OverrideLog);
@@ -376,7 +377,7 @@ namespace PackVice.Tests
             T.Check(rep.Done && rep.Verdict(null).IsPass, "runner: passed");
             T.Check(env.Starts == 1 && env.Stops == 1, "runner: started and stopped");
             T.Check(env.CloseWhenDone && !o.CloseWhenDone, "runner: the sandbox closes itself, the options stay");
-            T.Check(store.Newest(fp) != null && store.Newest(fp).PassesGate && TestGate.Check(fp, store).Allowed, "runner: the record opens the gate");
+            T.Check(store.Newest(fp) != null && store.Newest(fp).PassesGate && TestGate.Check(fp, store, InstallContext.System).Allowed, "runner: the record opens the gate");
 
             // Never done: the time limit of the watch ends it.
             env = new FakeEnvironment();
@@ -485,6 +486,86 @@ namespace PackVice.Tests
             T.Equal(want, IntuneWinContent.Fingerprint(win, p, null), "intunewin: a broken index is made again");
             p.UninstallCommand = "other.exe /S";
             T.Check(IntuneWinContent.Fingerprint(win, p, null) != want, "intunewin: the commands count");
+        }
+
+        static void ReviewFixes(string work)
+        {
+            Policy.Source = delegate { return null; };
+            MemorySettingStore settings = new MemorySettingStore();
+            TestGate.Store = settings;
+            TestRecordStore store = new TestRecordStore(Path.Combine(work, "review"));
+            DateTime t = new DateTime(2026, 12, 24, 10, 0, 0, DateTimeKind.Utc);
+            string fp = "pv1:" + new string('e', 64);
+
+            // A test that never got to the install is not a failed test.
+            SandboxOptions o = new SandboxOptions();
+            o.Package = Package(work, "review");
+            SandboxReport none = new SandboxReport();
+            none.Done = true;
+            none.Error = "The VM was not found.";
+            none.HostStartedUtc = t.AddHours(1);
+            none.HostEndedUtc = t.AddHours(2);
+            TestRecord r = TestRecorder.From(none, o, fp, TestEnvKind.HyperV, false);
+            T.Equal(TestRecord.Incomplete, r.Outcome, "review: no install step is incomplete");
+            T.Check(r.StartedUtc == t.AddHours(1) && r.EndedUtc == t.AddHours(2) && r.AsSystem == true && r.Run32Bit == true, "review: host times and how it ran");
+            store.Save(Record(fp, TestRecord.Passed, true, t, "pass"));
+            store.Save(r);
+            T.Check(TestGate.Check(fp, store, InstallContext.System).Allowed, "review: it takes no earlier pass back");
+
+            // The guest clock does not order the records.
+            SandboxReport guest = new SandboxReport();
+            SandboxStep step = new SandboxStep();
+            step.Name = "install";
+            step.StartedUtc = t.AddYears(3);
+            guest.Steps.Add(step);
+            guest.HostStartedUtc = t;
+            T.Check(TestRecorder.From(guest, o, fp, TestEnvKind.WindowsSandbox, false).StartedUtc == t, "review: the host clock wins");
+
+            // The context the test ran in.
+            string user = "pv1:" + new string('f', 64);
+            r = Record(user, TestRecord.Passed, true, t, "old");
+            store.Save(r);
+            T.Check(store.Newest(user).AsSystem == null, "review: an old record has no context");
+            T.Check(TestGate.Check(user, store, InstallContext.System).Allowed, "review: and counts as SYSTEM");
+            GateResult g = TestGate.Check(user, store, InstallContext.User);
+            T.Check(!g.Allowed && g.Record == null && g.Reason.StartsWith("Not tested as the signed-in user", StringComparison.Ordinal), "review: a SYSTEM run does not pass a user package: " + g.Reason);
+            r = Record(user, TestRecord.Passed, true, t.AddHours(1), "new");
+            r.AsSystem = false;
+            r.Run32Bit = false;
+            store.Save(r);
+            T.Check(store.Newest(user).AsSystem == false && store.Newest(user).Run32Bit == false, "review: context round trip");
+            T.Check(TestGate.Check(user, store, InstallContext.User).Allowed, "review: a user run passes a user package");
+
+            // A kept build is what is tested.
+            AppPackage p = Package(work, "prefer");
+            p.IntuneWinPath = Path.Combine(work, "none.intunewin");
+            TestRecorder.PreferBuild(p);
+            T.Check(p.SourceFolder != null, "review: no build, the folder is tested");
+            p.IntuneWinPath = Path.Combine(p.SourceFolder, "setup.msi");
+            TestRecorder.PreferBuild(p);
+            T.Check(p.SourceFolder == null, "review: the build is tested");
+
+            // Nobody to answer a UAC question.
+            HyperVEnvironment vm = new HyperVEnvironment(Config());
+            HyperVFacts facts = Good();
+            facts.HyperVAdmin = facts.Elevated = false;
+            facts.CanElevate = true;
+            vm.ReadFacts = delegate { return facts; };
+            T.Check(vm.Check().Ready, "review: with a person there Windows can ask");
+            vm.Unattended = true;
+            TestEnvStatus status = vm.Check();
+            T.Check(!status.Ready && status.Problem.Contains("unattended") && status.CopyText != null, "review: unattended needs the rights: " + status.Problem);
+            facts.HyperVAdmin = true;
+            T.Check(vm.Check().Ready, "review: unattended with the rights");
+
+            // --version without a value is not "the latest".
+            foreach (string[] args in new string[][] { new string[] { "test", "--app", "x", "--version" }, new string[] { "publish", "--app", "x", "--mode", "new", "--version=" },
+                new string[] { "doc", "--app", "x", "--version", "" }, new string[] { "build", "msi", "--project", "x", "--version" } })
+            {
+                StringWriter output = new StringWriter(), error = new StringWriter();
+                int code = Cli.Run(args, output, error, CancellationToken.None);
+                T.Check(code == CliExit.Usage && error.ToString().Contains("--version"), "review: " + args[0] + " needs a version: " + error);
+            }
         }
 
         static void Command(string work)

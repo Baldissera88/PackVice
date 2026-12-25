@@ -24,6 +24,10 @@ namespace PackVice
         public Func<ProcessStartInfo, Func<bool>> Launch = StartProcess;
         public Action<int> Sleep = delegate (int ms) { Thread.Sleep(ms); };
 
+        // Nobody is there to answer the question of Windows for administrator rights (command line, scheduled run).
+        public bool Unattended;
+        const string NeedsRights = "Hyper-V needs administrator rights, and an unattended run cannot ask for them. Join the Hyper-V Administrators group, or run PackVice as administrator.";
+
         HyperVFacts facts;
 
         public HyperVEnvironment(HyperVConfig config)
@@ -41,6 +45,12 @@ namespace PackVice
             TestEnvStatus t = new TestEnvStatus();
             t.Ready = s == HyperVStatus.Ready;
             if (!t.Ready) t.Problem = HyperVCheck.Explain(s, HyperVReader.CurrentAccount(), out t.CopyText);
+            else if (Unattended && !facts.Allowed)
+            {
+                t.Ready = false;
+                HyperVCheck.Explain(HyperVStatus.NoAccess, HyperVReader.CurrentAccount(), out t.CopyText);
+                t.Problem = NeedsRights;
+            }
             return t;
         }
 
@@ -48,6 +58,7 @@ namespace PackVice
         {
             if (Policy.IsOn(PolicyNames.DisableHyperV)) throw new InvalidOperationException("Hyper-V is turned off by your organization.");
             if (facts == null) facts = ReadFacts(Config);
+            if (Unattended && !facts.Allowed) throw new InvalidOperationException(NeedsRights);
             HyperVScriptOptions o = new HyperVScriptOptions();
             o.Vm = Config.Vm;
             o.Checkpoint = Config.Checkpoint;

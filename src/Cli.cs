@@ -254,6 +254,13 @@ namespace PackVice
             return c;
         }
 
+        // The option is there without a value, so a command does not fall back to a default that nobody asked for.
+        internal static bool MissingValue(CliContext c, string key)
+        {
+            string v;
+            return c.Options.TryGetValue(key, out v) && (string.IsNullOrEmpty(v) || v == "true");
+        }
+
         static int Version(CliContext c)
         {
             c.Data["version"] = AppInfo.Version;

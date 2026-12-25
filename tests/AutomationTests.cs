@@ -123,7 +123,7 @@ namespace PackVice.Tests
             public List<TestRecord> All(string f) { return Saved.FindAll(delegate (TestRecord r) { return r.Fingerprint == f; }); }
         }
 
-        internal static GateResult Gate(string fingerprint, ITestRecordStore store)
+        internal static GateResult Gate(string fingerprint, ITestRecordStore store, InstallContext context)
         {
             GateResult g = new GateResult();
             g.Record = store == null ? null : store.Newest(fingerprint);
@@ -146,7 +146,7 @@ namespace PackVice.Tests
             Func<ITokenSource, Action<string>, IGraphClient> graphs = Automation.Graph;
             Func<IBlobTransport> blobs = Automation.Blob;
             Func<ITestRecordStore> records = PublishGate.Store;
-            Func<string, ITestRecordStore, GateResult> check = PublishGate.Check;
+            Func<string, ITestRecordStore, InstallContext, GateResult> check = PublishGate.Check;
             Func<string> secret = CliSignIn.ReadSecret;
             try
             {

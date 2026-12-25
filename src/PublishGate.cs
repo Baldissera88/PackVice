@@ -7,6 +7,6 @@ namespace PackVice
     {
         // Tests replace both.
         public static Func<ITestRecordStore> Store = delegate { return TestRecordStore.Default; };
-        public static Func<string, ITestRecordStore, GateResult> Check = TestGate.Check;
+        public static Func<string, ITestRecordStore, InstallContext, GateResult> Check = TestGate.Check;
     }
 }

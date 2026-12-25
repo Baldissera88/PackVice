@@ -27,10 +27,12 @@ namespace PackVice
 
         // Allowed with Overridden true: there is no passed test, but publishing without one is allowed. The window asks first;
         // whoever publishes then calls RecordOverride. fingerprint null: the package could not be read.
-        public static GateResult Check(string fingerprint, ITestRecordStore store)
+        // context: how the package installs. Only a test that ran the same way counts.
+        public static GateResult Check(string fingerprint, ITestRecordStore store, InstallContext context)
         {
             GateResult g = new GateResult();
-            TestRecord r = fingerprint == null || store == null ? null : Deciding(store.All(fingerprint));
+            List<TestRecord> all = fingerprint == null || store == null ? new List<TestRecord>() : store.All(fingerprint);
+            TestRecord r = Deciding(all.FindAll(delegate (TestRecord x) { return x.RanAs(context); }));
             g.Record = r;
             if (r != null && r.PassesGate)
             {
@@ -40,6 +42,8 @@ namespace PackVice
                 return g;
             }
             string what = r == null ? "Not tested." : "The last test of this exact package failed (" + Day(r) + ").";
+            if (r == null && all.Exists(delegate (TestRecord x) { return x.PassesGate && !x.RanAs(context); }))
+                what = context == InstallContext.System ? "Not tested as SYSTEM, as Intune runs it." : "Not tested as the signed-in user, as Intune runs it.";
             if (OverrideAllowed)
             {
                 g.Allowed = g.Overridden = true;

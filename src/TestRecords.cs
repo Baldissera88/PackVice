@@ -18,6 +18,14 @@ namespace PackVice
         public bool? DetectedAfterInstall, DetectedAfterUninstall;
         public List<string> Problems = new List<string>(), Warnings = new List<string>(), Leftovers = new List<string>();
         public string ResultsFolder, PackViceVersion, LibraryAppId, Version;
+        // How the commands ran. null in an old record: the default run, as SYSTEM.
+        public bool? AsSystem, Run32Bit;
+
+        // The test ran as Intune runs a package of this context.
+        public bool RanAs(InstallContext context)
+        {
+            return (AsSystem ?? true) == (context == InstallContext.System);
+        }
 
         // The install worked and was detected, the uninstall ran and worked, and the app was not detected after it.
         // Whether an exit code worked is in Outcome, which the verdict decided with the return codes of the package.
@@ -61,8 +69,9 @@ namespace PackVice
                 if (s.EndedUtc.HasValue && (!ended.HasValue || s.EndedUtc.Value > ended.Value)) ended = s.EndedUtc;
             }
             DateTime now = DateTime.UtcNow;
-            r.StartedUtc = started ?? now;
-            r.EndedUtc = ended ?? now;
+            // The clock of this PC decides which test is the newer one; the clock of a test machine can be far off.
+            r.StartedUtc = rep.HostStartedUtc ?? started ?? now;
+            r.EndedUtc = rep.HostEndedUtc ?? ended ?? now;
 
             SandboxStep install = rep.Step("install");
             if (install != null) r.InstallExit = install.ExitCode;

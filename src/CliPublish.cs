@@ -25,8 +25,7 @@ namespace PackVice
         public int Run(CliContext c)
         {
             string which = Option(c, "app"), version = Option(c, "version"), mode = (Option(c, "mode") ?? "").ToLowerInvariant();
-            // Cli reads --version as a flag, so its value arrives as the first argument that is not an option.
-            if (version == "true") version = c.Positional.Count > 0 ? c.Positional[0] : null;
+            if (Cli.MissingValue(c, "version")) return Wrong(c, "Give the version after --version.");
             if (string.IsNullOrEmpty(which) || (mode != "new" && mode != "update" && mode != "supersede"))
                 return Wrong(c, "Usage: PackVice " + Usage);
             string action = mode == "update" ? HandoffActions.PublishUpdate : mode == "supersede" ? HandoffActions.PublishSupersede : HandoffActions.PublishNew;
@@ -35,7 +34,7 @@ namespace PackVice
             string problem;
             LibraryApp app = Automation.FindApp(store, which, out problem);
             if (app == null) return Wrong(c, problem);
-            LibraryVersion v = string.IsNullOrEmpty(version) ? app.Latest : app.Find(version);
+            LibraryVersion v = version == null ? app.Latest : app.Find(version);
             if (v == null) return Wrong(c, app.Name + " has no version " + (version ?? "") + " in the library.");
 
             AppPackage p = store.ToPackage(app, v);
@@ -57,7 +56,7 @@ namespace PackVice
             }
 
             string fingerprint = Automation.Fingerprint(p.IntuneWinPath, p, null);
-            GateResult gate = PublishGate.Check(fingerprint, PublishGate.Store());
+            GateResult gate = PublishGate.Check(fingerprint, PublishGate.Store(), p.Context);
             c.Data["app"] = app.Name;
             c.Data["version"] = v.Version;
             c.Data["fingerprint"] = fingerprint;

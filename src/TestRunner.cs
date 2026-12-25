@@ -81,6 +81,8 @@ namespace PackVice
                 if (ended) return;
                 ended = true;
             }
+            report.HostStartedUtc = run.StartedUtc;
+            report.HostEndedUtc = DateTime.UtcNow;
             if (env.Kind == TestEnvKind.HyperV && !report.Done)
             {
                 IEnvironmentFailure f = env as IEnvironmentFailure;

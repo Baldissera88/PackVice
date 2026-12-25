@@ -16,8 +16,7 @@ namespace PackVice
             c.Options.TryGetValue("version", out version);
             c.Options.TryGetValue("out", out output);
             c.Options.TryGetValue("format", out format);
-            // Cli takes --version for a flag without a value, so "--version 4.2.0" leaves the number on its own.
-            if (version == "true") version = c.Positional.Count > 0 ? c.Positional[0] : null;
+            if (Cli.MissingValue(c, "version")) return Wrong(c, "Give the version after --version.");
             if (string.IsNullOrEmpty(wanted) || wanted == "true") return Wrong(c, "Give the app with --app <id|name>.");
             if (output == "true") return Wrong(c, "Give a folder after --out.");
 

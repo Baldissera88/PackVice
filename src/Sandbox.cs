@@ -365,7 +365,7 @@ namespace PackVice
         }
 
         // Keeps the newest ten run folders.
-        static void Prune(string root, string keep)
+        internal static void Prune(string root, string keep)
         {
             try
             {

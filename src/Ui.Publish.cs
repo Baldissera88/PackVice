@@ -418,7 +418,7 @@ namespace PackVice
             fingerprint = null;
             if (info == null || (gateContent == null && gateError == null)) return null;
             if (gateContent != null) fingerprint = PackageFingerprint.Compute(gateContent, Collect());
-            return TestGate.Check(fingerprint, TestRecordStore.Default);
+            return TestGate.Check(fingerprint, TestRecordStore.Default, Collect().Context);
         }
 
         // Draws the line and returns what it says, or null while there is nothing to say.

@@ -95,6 +95,12 @@ namespace PackVice
             }
             c.Data["dryRun"] = o.DryRun;
             c.Data["apps"] = list;
+            string warning = WatchTask.DesktopWarning(LibraryHooks.StoreFactory().List(null));
+            if (warning != null)
+            {
+                c.Data["warning"] = warning;
+                c.Out.WriteLine(warning);
+            }
             if (results.Count == 0) c.Out.WriteLine("No app in the library is watched.");
             return code;
         }

@@ -20,22 +20,14 @@ namespace PackVice
             return c.Options.TryGetValue(name, out v) && v != "true" && v.Length > 0 ? v : null;
         }
 
-        // "--version 1.2.3": the command line reads --version as a flag without a value, so the value is taken from the
-        // arguments here, and it is not a second word of the command.
-        static List<string> Words(CliContext c)
-        {
-            List<string> words = new List<string>(c.Positional);
-            for (int i = 0; i + 1 < c.Args.Length; i++)
-            {
-                if (!string.Equals(c.Args[i], "--version", StringComparison.OrdinalIgnoreCase) || c.Args[i + 1].StartsWith("--", StringComparison.Ordinal)) continue;
-                if (words.Remove(c.Args[i + 1])) c.Options["version"] = c.Args[i + 1];
-            }
-            return words;
-        }
-
         public int Run(CliContext c)
         {
-            List<string> words = Words(c);
+            if (Cli.MissingValue(c, "version"))
+            {
+                c.Err.WriteLine("Give the version after --version.");
+                return CliExit.Usage;
+            }
+            List<string> words = c.Positional;
             string kind = words.Count == 1 ? words[0].ToLowerInvariant() : "";
             string project = Option(c, "project"), capture = Option(c, "capture");
             if ((kind != "msi" && kind != "msix") || (project == null) == (capture == null) || (kind == "msix" && capture == null))

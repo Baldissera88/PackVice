@@ -17,11 +17,13 @@ namespace PackVice
             public WatchAppResult Result;
             public WatchConfig Config;
             public WatchState State;
+            public string PilotGroup;
         }
 
         readonly ListView list = new ListView();
         readonly Label empty = new Label();
         readonly Label detail = new Label();
+        readonly Label taskWarning = new Label();
         readonly Button check, step, settings, schedule, openLog;
         List<Row> rows = new List<Row>();
         List<LibraryApp> apps = new List<LibraryApp>();
@@ -61,6 +63,12 @@ namespace PackVice
             detail.MaximumSize = new Size(Dpi.S(1000), 0);
             detail.Margin = new Padding(0, 6, 0, 6);
 
+            taskWarning.Tag = "warn";
+            taskWarning.AutoSize = true;
+            taskWarning.MaximumSize = new Size(Dpi.S(1000), 0);
+            taskWarning.Margin = new Padding(0, 0, 0, 6);
+            taskWarning.Visible = false;
+
             TableLayoutPanel root = new TableLayoutPanel();
             root.Dock = DockStyle.Fill;
             root.ColumnCount = 1;
@@ -73,6 +81,8 @@ namespace PackVice
             root.Controls.Add(list, 0, 1);
             root.Controls.Add(detail, 0, 2);
             root.Controls.Add(Ui.Row(check, step, settings, schedule, openLog), 0, 3);
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.Controls.Add(taskWarning, 0, 4);
             Body.AutoScroll = false;
             Body.Controls.Add(root);
             SetActions();
@@ -111,6 +121,7 @@ namespace PackVice
         {
             List<LibraryApp> all = null;
             List<Row> found = new List<Row>();
+            string warning = null;
             Run("Reading the library", delegate ()
             {
                 LibraryStore store = Store();
@@ -133,7 +144,8 @@ namespace PackVice
                         res.Newest = row.State.SourceNewest;
                         res.LastCheckUtc = row.State.LastCheckUtc;
                         res.Error = row.State.LastError;
-                        res.Next = WatchPlanner.Next(c, row.State, DateTime.UtcNow, false).Text;
+                        row.PilotGroup = WatchRunner.PilotGroupOf(a, c);
+                        res.Next = WatchPlanner.Next(c, row.State, DateTime.UtcNow, false, row.PilotGroup).Text;
                     }
                     catch (Exception ex)
                     {
@@ -144,10 +156,13 @@ namespace PackVice
                     row.Result = res;
                     found.Add(row);
                 }
+                warning = WatchTask.DesktopWarning(all);
             }, delegate
             {
                 apps = all;
                 rows = found;
+                taskWarning.Text = warning ?? "";
+                taskWarning.Visible = warning != null;
                 Fill();
                 string edit = openFor;
                 openFor = null;
@@ -191,7 +206,7 @@ namespace PackVice
         {
             Row row = Selected;
             check.Enabled = rows.Count > 0;
-            step.Enabled = row != null && row.State != null && WatchPlanner.Next(row.Config, row.State, DateTime.UtcNow, true).Step != WatchStep.None;
+            step.Enabled = row != null && row.State != null && WatchPlanner.Next(row.Config, row.State, DateTime.UtcNow, true, row.PilotGroup ?? row.Config.PilotGroup).Step != WatchStep.None;
         }
 
         // ---------- running ----------
@@ -251,7 +266,7 @@ namespace PackVice
         {
             Row row = Selected;
             if (row == null || row.State == null) return;
-            WatchDecision d = WatchPlanner.Next(row.Config, row.State, DateTime.UtcNow, true);
+            WatchDecision d = WatchPlanner.Next(row.Config, row.State, DateTime.UtcNow, true, row.PilotGroup ?? row.Config.PilotGroup);
             if (d.Step == WatchStep.None) return;
             if (d.Step == WatchStep.Publish || d.Step == WatchStep.Widen)
             {
@@ -458,6 +473,7 @@ namespace PackVice
             {
                 if (problem != null) ShowResult(ResultKind.Failed, problem, "");
                 else ShowDone(answer == DialogResult.OK ? "The task runs every day at " + time.ToString().Substring(0, 5) + "." : "The task is removed.");
+                Reload();
             });
         }
 

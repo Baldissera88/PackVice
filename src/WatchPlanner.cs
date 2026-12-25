@@ -48,6 +48,12 @@ namespace PackVice
         // blocked version again.
         public static WatchDecision Next(WatchConfig c, WatchState s, DateTime nowUtc, bool manual)
         {
+            return Next(c, s, nowUtc, manual, c.PilotGroup);
+        }
+
+        // pilotGroup: the one that will be used, which can come from the app's blueprint (WatchRunner.PilotGroupOf).
+        public static WatchDecision Next(WatchConfig c, WatchState s, DateTime nowUtc, bool manual, string pilotGroup)
+        {
             WatchStage stage = s.Stage;
             if (stage == WatchStage.Blocked)
             {
@@ -60,7 +66,7 @@ namespace PackVice
                 case WatchStage.Downloaded: return new WatchDecision(WatchStep.Build, "Build the package of " + s.Version);
                 case WatchStage.Built: return new WatchDecision(WatchStep.Test, "Test " + s.Version);
                 case WatchStage.Tested:
-                    if (string.IsNullOrEmpty(c.PilotGroup)) return new WatchDecision(WatchStep.None, "Choose a pilot group in Watch settings.");
+                    if (string.IsNullOrEmpty(pilotGroup)) return new WatchDecision(WatchStep.None, "Choose a pilot group in Watch settings.");
                     if (!c.AutoPublish && !manual) return new WatchDecision(WatchStep.None, "Ready to publish to the pilot group. Use Run next step.");
                     return new WatchDecision(WatchStep.Publish, s.AssignPending ? "Assign " + s.Version + " to the pilot group" : "Publish " + s.Version + " to the pilot group");
                 case WatchStage.PilotPublished:

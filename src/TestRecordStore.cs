@@ -210,6 +210,8 @@ namespace PackVice
             w.Str("packViceVersion", r.PackViceVersion);
             w.Str("libraryAppId", r.LibraryAppId);
             w.Str("version", r.Version);
+            if (r.AsSystem.HasValue) w.Bool("asSystem", r.AsSystem.Value);
+            if (r.Run32Bit.HasValue) w.Bool("run32Bit", r.Run32Bit.Value);
             w.End();
         }
 
@@ -243,6 +245,8 @@ namespace PackVice
             r.PackViceVersion = Json.Text(Json.Get(d, "packViceVersion"));
             r.LibraryAppId = Json.Text(Json.Get(d, "libraryAppId"));
             r.Version = Json.Text(Json.Get(d, "version"));
+            r.AsSystem = Json.Get(d, "asSystem") as bool?;
+            r.Run32Bit = Json.Get(d, "run32Bit") as bool?;
             return r;
         }
 
@@ -293,7 +297,11 @@ namespace PackVice
             TestRecord r = TestRecord.FromReport(rep, rep.Verdict(p.ReturnCodes), fingerprint, TestEnvironments.Key(kind));
             r.LibraryAppId = p.LibraryAppId;
             r.Version = p.Version;
+            r.AsSystem = o.AsSystem;
+            r.Run32Bit = o.Run32Bit;
             if (rep.Closed && r.Outcome != TestRecord.Failed) r.Outcome = TestRecord.Incomplete;
+            // A test that never got to the install says nothing about the package, so it takes no earlier pass back.
+            if (rep.Step("install") == null) r.Outcome = TestRecord.Incomplete;
             if (otherUninstall)
             {
                 r.UninstallExit = null;
@@ -302,6 +310,12 @@ namespace PackVice
                 if (r.Outcome != TestRecord.Failed) r.Outcome = TestRecord.Incomplete;
             }
             return r;
+        }
+
+        // A kept .intunewin is what gets published, so it is what is tested, not the source folder, which may have changed.
+        public static void PreferBuild(AppPackage p)
+        {
+            if (!string.IsNullOrEmpty(p.IntuneWinPath) && File.Exists(p.IntuneWinPath)) p.SourceFolder = null;
         }
 
         // Saves in TestRecordStore.Default. null when it could not be saved.

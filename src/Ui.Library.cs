@@ -772,7 +772,9 @@ namespace PackVice
             LibraryApp a = SelectedApp;
             LibraryVersion v = SelectedVersion;
             if (a == null || v == null || store == null) return;
-            if (!Go(pageId, Handoff.ForPackage(action, store.ToPackage(a, v))))
+            AppPackage p = store.ToPackage(a, v);
+            if (action == HandoffActions.Test) TestRecorder.PreferBuild(p);
+            if (!Go(pageId, Handoff.ForPackage(action, p)))
                 ShowResult(ResultKind.Info, "That page is not available.", "");
         }
 

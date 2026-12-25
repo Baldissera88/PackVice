@@ -42,6 +42,10 @@ namespace PackVice
             SandboxOptions o = SandboxOptions.FromSettings();
             o.Package = p;
             o.Uninstall = UninstallMode.Right;
+            o.AsSystem = p.Context == InstallContext.System;
+            // Nobody may be there to answer a question of Windows.
+            HyperVEnvironment vm = env as HyperVEnvironment;
+            if (vm != null) vm.Unattended = true;
             SandboxReport report;
             try { report = TestRunner.RunToEnd(env, o, c.Job); }
             catch (TestEnvironmentException ex)
@@ -68,6 +72,11 @@ namespace PackVice
         {
             p = null;
             problem = null;
+            if (Cli.MissingValue(c, "version"))
+            {
+                problem = "Give the version after --version.";
+                return false;
+            }
             string app = Option(c, "app"), source = Option(c, "source");
             if ((app == null) == (source == null))
             {
@@ -96,8 +105,7 @@ namespace PackVice
                     return false;
                 }
                 p = store.ToPackage(found, v);
-                // The kept build is what gets published, so it is what is tested.
-                if (!string.IsNullOrEmpty(p.IntuneWinPath) && File.Exists(p.IntuneWinPath)) p.SourceFolder = null;
+                TestRecorder.PreferBuild(p);
             }
             else
             {
