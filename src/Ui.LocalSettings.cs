@@ -165,13 +165,36 @@ namespace PackVice
         {
             FieldGrid g = new FieldGrid();
             bool shot = host != null && host.IsShot;
+            IShellRegistry reg = new UserShellRegistry();
             if (!shot && Updates.IsInstalled)
             {
                 g.Note("The right-click menu comes with the installation of PackVice.");
+                // A menu added earlier from a portable PackVice.exe is read before the installed one, and opens that copy.
+                ShellMenuState left = ShellMenuState.NotAdded;
+                try { left = UserShellMenu.State(reg, AppInfo.Location); }
+                catch (Exception) { }
+                if (left != ShellMenuState.NotAdded)
+                {
+                    Label leftNote = LocalUi.Muted("A menu added for you from a portable PackVice.exe is still there, and Windows shows it instead of the installed one. Remove it to use the installed menu.");
+                    Button removeLeft = null;
+                    removeLeft = Ui.Button("Remove the menu for you", delegate
+                    {
+                        try
+                        {
+                            UserShellMenu.Remove(reg);
+                            FileAssocRepair.NotifyShell();
+                            leftNote.Text = "Removed. The installed menu is used now.";
+                            removeLeft.Visible = false;
+                            if (host != null) host.Note("The menu for you is removed. The installed menu is used now.");
+                        }
+                        catch (Exception ex) { if (host != null) host.Log("Could not change the right-click menu: " + ex.Message); }
+                    });
+                    g.Full(leftNote);
+                    g.Full(Ui.Row(removeLeft));
+                }
                 g.Note(HelpTexts.ShellMenuWindows11);
                 return g;
             }
-            IShellRegistry reg = new UserShellRegistry();
             string exe = AppInfo.Location;
             Button add = null, remove = null;
             Label state = LocalUi.Muted("");
