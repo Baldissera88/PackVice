@@ -327,12 +327,31 @@ namespace PackVice
             hide.Checked = ignoreExit.Checked = uninstallOnUpgrade.Checked = false;
         }
 
-        public override bool CanOpen(string p) { return Directory.Exists(p) || p.EndsWith(".pvproj", StringComparison.OrdinalIgnoreCase); }
+        public override bool CanOpen(string p) { return Directory.Exists(p) || p.EndsWith(".pvproj", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase); }
 
         public override void Open(string p)
         {
             if (Directory.Exists(p)) { AddFolder(p); return; }
+            if (p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) { WrapSetup(p); return; }
             LoadProject(p);
+        }
+
+        // A setup EXE from File Explorer: its silent switches are guessed first, like a hand-over from Analyze.
+        void WrapSetup(string exe)
+        {
+            string file = Path.GetFileName(exe);
+            Func<string, AppPackage> guess = Services.GuessPackage;
+            AppPackage found = null;
+            Run("Analyzing " + file, delegate ()
+            {
+                try { if (guess != null) found = guess(exe); }
+                catch (Exception ex) { SafeLog("Could not read " + file + ": " + ex.Message); }
+            }, delegate
+            {
+                string command = found == null ? null : found.InstallCommand;
+                // A command without arguments is no guess: the form then starts with /S.
+                PrefillWrap(exe, string.IsNullOrEmpty(MsiProject.ArgumentsAfter(command, file)) ? null : command, null);
+            });
         }
 
         static string MsiVersion(string v)

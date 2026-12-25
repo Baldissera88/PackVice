@@ -152,4 +152,62 @@ namespace PackVice
             return g;
         }
     }
+
+    // Settings > File Explorer: the right-click menu. The MSI brings it; the portable PackVice adds it for this user.
+    public sealed class ShellMenuSettings : ISettingsSection
+    {
+        public string Id { get { return "explorer"; } }
+        public string Title { get { return "File Explorer"; } }
+        public string Summary { get { return "A PackVice menu when you right-click installers, scripts, packages and folders."; } }
+        public string Keywords { get { return "file explorer right-click context menu shell show more options"; } }
+
+        public Control Create(IAppHost host)
+        {
+            FieldGrid g = new FieldGrid();
+            bool shot = host != null && host.IsShot;
+            if (!shot && Updates.IsInstalled)
+            {
+                g.Note("The right-click menu comes with the installation of PackVice.");
+                g.Note(HelpTexts.ShellMenuWindows11);
+                return g;
+            }
+            IShellRegistry reg = new UserShellRegistry();
+            string exe = AppInfo.Location;
+            Button add = null, remove = null;
+            Label state = LocalUi.Muted("");
+            Action show = delegate
+            {
+                ShellMenuState s = ShellMenuState.NotAdded;
+                // A screenshot run reads nothing from this PC.
+                try { if (!shot) s = UserShellMenu.State(reg, exe); }
+                catch (Exception ex) { if (host != null) host.Log("Could not read the right-click menu: " + ex.Message); }
+                state.Text = s == ShellMenuState.Added ? "The menu is added for you, and opens this PackVice."
+                    : s == ShellMenuState.Outdated ? "The menu is from another copy or version of PackVice. Add it again to update it."
+                    : "The menu is not added. It is added for you only, and no administrator rights are needed.";
+                add.Visible = s != ShellMenuState.Added;
+                remove.Visible = s != ShellMenuState.NotAdded;
+            };
+            Action<bool> change = delegate (bool on)
+            {
+                if (shot) return;
+                try
+                {
+                    if (on) UserShellMenu.Add(reg, exe);
+                    else UserShellMenu.Remove(reg);
+                    FileAssocRepair.NotifyShell();
+                    if (host != null) host.Note(on ? "PackVice is in the right-click menu." : "PackVice is removed from the right-click menu.");
+                }
+                catch (Exception ex) { if (host != null) host.Log("Could not change the right-click menu: " + ex.Message); }
+                show();
+            };
+            add = Ui.Button("Add PackVice to the right-click menu", delegate { change(true); });
+            remove = Ui.Button("Remove it", delegate { change(false); });
+            g.Full(state);
+            g.Full(Ui.Row(add, remove));
+            g.Note("If you move or delete PackVice.exe, remove the menu first or add it again from the new place.");
+            g.Note(HelpTexts.ShellMenuWindows11);
+            show();
+            return g;
+        }
+    }
 }

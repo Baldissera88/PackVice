@@ -68,6 +68,12 @@ namespace PackVice
             foreach (string ext in exts)
                 foreach (string key in ChoiceKeys(ext))
                     if (IsPackVice(ReadProgId(key))) DeleteKey(key);
+            NotifyShell();
+        }
+
+        // Tells Explorer that file associations or menus changed.
+        public static void NotifyShell()
+        {
             try { SHChangeNotify(0x08000000, 0x1000, IntPtr.Zero, IntPtr.Zero); } catch (Exception) { }
         }
     }

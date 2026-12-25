@@ -85,6 +85,10 @@ namespace PackVice
 
         public const string Notes = "PSADT (PowerShell App Deployment Toolkit) is downloaded only when you ask for it. It is released under LGPL-3.0 by its authors. Winget manifests come from the microsoft/winget-pkgs repository and are released under the MIT license. Windows Sandbox and winget are parts of Windows.";
 
+        public const string ShellMenuWindows11 = "On Windows 11 the PackVice menu is under Show more options: right-click the file and choose it, or select the file and press Shift+F10.";
+
+        public const string ShellMenu = "Right-click an MSI, MST, EXE, script, .intunewin file or folder in File Explorer and open PackVice to see what you can do with it. The installer adds the menu; the portable PackVice adds it under Settings > File Explorer. " + ShellMenuWindows11;
+
         public static readonly string[][] Shortcuts =
         {
             new string[] { "Ctrl+K", "The command palette: find a page, an action, a recent file or a setting by typing" },
@@ -105,6 +109,7 @@ namespace PackVice
             new string[] { "PackVice.exe", "Start on Home, or on the page you used last" },
             new string[] { "PackVice.exe <file or folder>", "Open it on the right page: .msi and .mst on the MSI editor, .intunewin on Intune package, a script on Script, .pvproj on Build MSI, .pvapp on Library, anything else on Analyze" },
             new string[] { "--page <id>", "Open a page: home, library, analyze, installed-apps, winget, msi-editor, msi-compare, build-msi, script, exe-resources, psadt, sign, intune-package, sandbox, publish, settings" },
+            new string[] { "--to <id> <file or folder>", "Open it on that page. When the page cannot take it, the usual page opens it" },
             new string[] { "--compare <a.msi> <b.msi>", "Compare and check with two files" },
             new string[] { "--check <file.msi>", "Compare and check, on the Checks tab" },
             new string[] { "--theme <name>", "Use this theme for this run only: Light, Dark, Vice, Terminal, Amber or Synthwave. System follows Windows" },
@@ -140,6 +145,7 @@ namespace PackVice
                 Add(new SectionTitle("Command line"));
                 cli = new KeyTable(true, HelpTexts.CommandLine);
                 Add(cli);
+                Add(new SettingRow(Glyph.File, "Right-click menu", HelpTexts.ShellMenu, null));
                 Add(new SettingRow(Glyph.Info, "Spaces and unknown options", "Quote a path that has spaces. PackVice ignores an option it does not know and says so in the Activity panel. Several windows can run at once.", null));
             }
             else if (part == ShortcutsPart)

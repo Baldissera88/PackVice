@@ -10,7 +10,7 @@ mcs -langversion:5 -target:winexe -platform:anycpu -optimize+ -warn:4 -warnaserr
   -win32icon:PackVice.ico -resource:PackVice.ico,PackVice.ico -resource:CHANGELOG.md,CHANGELOG.md \
   -out:PackVice.exe src/*.cs
 if [ "$1" = "msi" ]; then
-    wixl -a x64 -o PackVice.msi PackVice.wxs
+    wixl -D Wixl=1 -a x64 -o PackVice.msi PackVice.wxs
     echo "Built PackVice.msi"
 fi
 echo EXE_OK
