@@ -62,7 +62,7 @@ namespace PackVice
             icons.ColorDepth = ColorDepth.Depth32Bit;
             appList.SmallImageList = icons;
             appList.Columns.AddRange(new ColumnHeader[] { Col("App", 130), Col("Newest", 60), Col("Publisher", 100), Col("Published", 78) });
-            versionList.Columns.AddRange(new ColumnHeader[] { Col("Version", 70), Col("Added", 120), Col("Published", 120), Col("Sandbox", 70), Col("Intune app id", 270) });
+            versionList.Columns.AddRange(new ColumnHeader[] { Col("Version", 70), Col("Added", 120), Col("Published", 120), Col("Test", 70), Col("Intune app id", 270) });
 
             folder.ReadOnly = true;
             folder.Dock = DockStyle.Fill;
@@ -409,7 +409,7 @@ namespace PackVice
                 ListViewItem it = new ListViewItem(v.Version);
                 it.SubItems.Add(Local(v.AddedUtc, true));
                 it.SubItems.Add(Local(v.PublishedUtc, true));
-                it.SubItems.Add(v.Sandbox ?? "");
+                it.SubItems.Add(store == null || IsShot ? v.Sandbox ?? "" : TestRecordStore.LibraryText(store.FolderOf(a), v.Version, v.Sandbox));
                 it.SubItems.Add(v.IntuneAppId ?? "");
                 it.Tag = v;
                 versionList.Items.Add(it);

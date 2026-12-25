@@ -13,6 +13,7 @@ namespace PackVice
     {
         static readonly string[] StepNames = { "Install", "Detection after the install", "Uninstall", "Detection after the uninstall" };
 
+        readonly ComboBox testIn = Ui.Combo("Windows Sandbox");
         readonly Label banner = new Label();
         readonly Button copyCommand;
         readonly Button recheck;
@@ -73,16 +74,39 @@ namespace PackVice
 
         AppPackage pkg;
         string from;
-        SandboxStatus status = SandboxStatus.Ready;
+        bool ready = true;
         string statusCopy;
         bool statusKnown;
-        SandboxRun run;
-        SandboxWatch watch;
+        bool loadingChoice;
+        // The last test that was started: its environment, folders, options and the fingerprint of what it tests.
+        ITestEnvironment runEnv;
+        TestEnvRun run;
+        SandboxOptions runOptions;
+        string runFingerprint;
+        bool otherUninstall;
+        EnvironmentWatch watch;
         SandboxReport report;
+        Button showVm;
+        readonly TableLayoutPanel keepPanel = new TableLayoutPanel();
+
+        // The kind of the running test, or else the one that is chosen.
+        TestEnvKind Kind
+        {
+            get
+            {
+                if (SandboxOpen) return runEnv.Kind;
+                return testIn.SelectedIndex == 1 ? TestEnvKind.HyperV : TestEnvKind.WindowsSandbox;
+            }
+        }
+
+        bool Vm { get { return Kind == TestEnvKind.HyperV; } }
+        string EnvName { get { return Vm ? "Hyper-V" : "Windows Sandbox"; } }
+        string Machine { get { return Vm ? "virtual machine" : "sandbox"; } }
+        string Window { get { return Vm ? "virtual machine window" : "Windows Sandbox window"; } }
 
         public override string Id { get { return PageIds.Sandbox; } }
         public override string Title { get { return "Test in Sandbox"; } }
-        public override string Hint { get { return "Install and uninstall an app in a clean Windows Sandbox, check its detection rule and read the logs."; } }
+        public override string Hint { get { return "Install and uninstall an app in a clean Windows Sandbox or Hyper-V machine, check its detection rule and read the logs."; } }
 
         public SandboxPage()
         {
@@ -106,13 +130,15 @@ namespace PackVice
             AddHeadButton(start);
 
             CardStack stack = new CardStack();
-            FieldGrid g = stack.Section("Windows Sandbox");
+            FieldGrid g = stack.Section("Where to test");
+            testIn.Width = Dpi.S(360);
+            g.Add("Test in", Ui.Row(testIn));
             banner.AutoSize = true;
             banner.MaximumSize = new Size(Dpi.S(900), 0);
             banner.Margin = new Padding(0, 2, 0, 6);
             g.Full(banner);
             copyCommand = Ui.Button("Copy the command", delegate { if (statusCopy != null) Menus.Copy(statusCopy); });
-            recheck = Ui.Button("Check again", delegate { CheckSandbox(); });
+            recheck = Ui.Button("Check again", delegate { CheckEnvironment(); });
             g.Full(Ui.Row(copyCommand, recheck));
 
             g = stack.Section("What to test");
@@ -176,7 +202,18 @@ namespace PackVice
             g.Full(Ui.Row(testAgain));
 
             BuildWaitPanel();
-            g.Full(waitPanel);
+            // The part of the page that stays usable while a test runs.
+            keepPanel.ColumnCount = 1;
+            keepPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            keepPanel.AutoSize = true;
+            keepPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            keepPanel.Dock = DockStyle.Top;
+            keepPanel.Margin = new Padding(0);
+            showVm = Ui.Button("Show the VM", delegate { ShowVm(); });
+            showVm.Visible = false;
+            keepPanel.Controls.Add(Ui.Row(showVm));
+            keepPanel.Controls.Add(waitPanel);
+            g.Full(keepPanel);
             BuildFixPanel();
             g.Full(fixPanel);
 
@@ -213,6 +250,45 @@ namespace PackVice
             testAgain.Visible = false;
             UpdateButtons();
             ShowRules();
+            ShowChoices(Settings.Get(PrefKeys.TestEnvironment, TestEnvironments.Sandbox) == TestEnvironments.HyperV);
+            testIn.SelectedIndexChanged += delegate
+            {
+                if (loadingChoice) return;
+                Settings.Set(PrefKeys.TestEnvironment, testIn.SelectedIndex == 1 ? TestEnvironments.HyperV : TestEnvironments.Sandbox);
+                ShowKind();
+                CheckEnvironment();
+            };
+        }
+
+        // The choices of "Test in". The Hyper-V one names the VM and checkpoint from Settings.
+        void ShowChoices(bool hyperV)
+        {
+            loadingChoice = true;
+            testIn.Items.Clear();
+            testIn.Items.Add("Windows Sandbox");
+            if (!Policy.IsOn(PolicyNames.DisableHyperV))
+            {
+                HyperVConfig c = HyperVConfig.FromSettings();
+                testIn.Items.Add(c.Vm.Length == 0 ? "Hyper-V (set it up in Settings)" : c.Title);
+            }
+            testIn.SelectedIndex = hyperV && testIn.Items.Count > 1 ? 1 : 0;
+            loadingChoice = false;
+            ShowKind();
+        }
+
+        // The words and options that differ between the sandbox and a virtual machine.
+        void ShowKind()
+        {
+            waitTitle.Text = "The app is installed in the " + Machine + ". Look around, then uninstall.";
+            memory.Enabled = !Vm;
+            closeWhenDone.Enabled = !Vm;
+        }
+
+        void ShowVm()
+        {
+            if (runEnv == null || run == null) return;
+            try { runEnv.ShowWindow(run); }
+            catch (Exception ex) { Error(ex); }
         }
 
         // A number box keeps its own width and does not stretch over the row.
@@ -439,33 +515,44 @@ namespace PackVice
         public override void Activate(ShellContext ctx, string state)
         {
             base.Activate(ctx, state);
+            bool shot = Host != null && Host.IsShot;
+            if (!SandboxOpen && !shot) ShowChoices(testIn.SelectedIndex == 1);
             if (!statusKnown)
             {
                 statusKnown = true;
-                if (Host != null && Host.IsShot) ShowStatus(SandboxStatus.Ready);
-                else CheckSandbox();
+                if (shot) ShowStatus(true, "Windows Sandbox is ready.", null);
+                else CheckEnvironment();
             }
+            // The Hyper-V settings may have changed since the last look.
+            else if (!shot && Vm && !SandboxOpen) CheckEnvironment();
         }
 
-        void CheckSandbox()
+        void CheckEnvironment()
         {
-            SandboxFacts f = null;
-            Run("Checking Windows Sandbox", delegate () { f = SandboxCheck.ReadFacts(); }, delegate () { ShowStatus(SandboxCheck.Evaluate(f)); });
+            ITestEnvironment env = TestEnvironments.Create(Vm ? TestEnvironments.HyperV : TestEnvironments.Sandbox);
+            if (env == null) return;
+            TestEnvStatus s = null;
+            Run("Checking " + EnvName, delegate () { s = env.Check(); }, delegate () { ShowStatus(env, s); });
         }
 
-        void ShowStatus(SandboxStatus s)
+        void ShowStatus(ITestEnvironment env, TestEnvStatus s)
         {
-            status = s;
-            string text = SandboxCheck.Explain(s, out statusCopy);
+            ShowStatus(s.Ready, s.Ready ? env.Title + " is ready." : s.Problem, s.CopyText);
+        }
+
+        void ShowStatus(bool ok, string text, string copy)
+        {
+            ready = ok;
+            statusCopy = copy;
             banner.Text = text;
-            banner.Tag = s == SandboxStatus.Ready ? null : "warn";
-            if (Theme != null) banner.ForeColor = s == SandboxStatus.Ready ? Theme.Text : Theme.WarnFg;
+            banner.Tag = ok ? null : "warn";
+            if (Theme != null) banner.ForeColor = ok ? Theme.Text : Theme.WarnFg;
             copyCommand.Visible = statusCopy != null;
         }
 
         protected override void OnThemeChanged(Theme t)
         {
-            banner.ForeColor = status == SandboxStatus.Ready ? t.Text : t.WarnFg;
+            banner.ForeColor = ready ? t.Text : t.WarnFg;
             if (cards != null) cards.Recolor(t.Card);
         }
 
@@ -473,72 +560,84 @@ namespace PackVice
 
         void Start()
         {
-            if (watch != null && !watch.IsFinished)
+            if (SandboxOpen)
             {
-                Log("A test is already running. Close the sandbox or wait for it to finish.");
+                Log("A test is already running. Close the " + Machine + " or wait for it to finish.");
                 return;
             }
             AppPackage p = BuildPackage();
             if (string.IsNullOrEmpty(p.InstallCommand)) { Error(new InvalidOperationException("Enter the install command first.")); return; }
-            SandboxOptions o = BuildOptions(p);
-            SandboxFacts facts = null;
-            SandboxRun prepared = null;
-            SandboxStatus now = SandboxStatus.Ready;
-            Run("Preparing the sandbox", delegate (IJob j)
+            // A copy: the form may change while the test runs, and the record is of what was tested.
+            SandboxOptions o = BuildOptions(p.Clone());
+            o.Target = Kind;
+            ITestEnvironment env = TestEnvironments.Create(TestEnvironments.Key(Kind));
+            if (env == null) { Log("That test environment is not available."); return; }
+            TestEnvStatus check = null;
+            TestEnvRun started = null;
+            string fingerprint = null;
+            Run("Preparing the " + Machine, delegate (IJob j)
             {
-                facts = SandboxCheck.ReadFacts();
-                now = SandboxCheck.Evaluate(facts);
-                if (now != SandboxStatus.Ready) return;
-                prepared = SandboxRunner.Prepare(o, null, j.Log);
+                check = env.Check();
+                if (!check.Ready) return;
+                SandboxRun prepared = SandboxRunner.Prepare(o, null, j.Log);
+                if (!o.Discover) fingerprint = TestRecorder.TryFingerprint(prepared, j.Log);
+                TestEnvRun r = TestRunner.NewRun(env, prepared);
+                j.Cancel.ThrowIfCancellationRequested();
+                env.Start(r, j);
+                if (j.Cancel.IsCancellationRequested) { env.Stop(r); return; }
+                started = r;
             }, delegate ()
             {
-                ShowStatus(now);
-                if (now != SandboxStatus.Ready || prepared == null)
+                if (check == null) return;
+                ShowStatus(env, check);
+                if (started == null)
                 {
-                    string copy;
-                    ShowResult(ResultKind.Info, SandboxCheck.Explain(now, out copy), "");
+                    if (!check.Ready) ShowResult(ResultKind.Info, check.Problem, "");
                     return;
                 }
-                Launch(prepared, o);
+                Launch(env, started, o, fingerprint);
             });
         }
 
-        void Launch(SandboxRun r, SandboxOptions o)
+        void Launch(ITestEnvironment env, TestEnvRun r, SandboxOptions o, string fingerprint)
         {
-            try { SandboxRunner.Start(r); }
-            catch (Exception ex) { Error(ex); return; }
             if (watch != null) watch.Dispose();
+            runEnv = env;
             run = r;
+            runOptions = o;
+            runFingerprint = fingerprint;
+            otherUninstall = false;
             report = null;
-            Usage.Count(UsageCounters.SandboxRun);
-            ClearReport();
             runMode = o.EffectiveUninstall;
+            watch = new EnvironmentWatch(env, r, o.TimeoutMinutes, runMode == UninstallMode.Wait);
+            Usage.Count(env.Kind == TestEnvKind.HyperV ? UsageCounters.HyperVRun : UsageCounters.SandboxRun);
+            ClearReport();
+            ShowKind();
             requestId = 0;
             waitAttempt = 0;
             waitingForUser = requestSent = waitCommandSet = false;
             waitPanel.Visible = false;
             waitResult.Visible = false;
-            ResetSteps(runMode == UninstallMode.Wait || (runMode == UninstallMode.Right && !string.IsNullOrEmpty(pkg.UninstallCommand)));
-            live.Text = "Windows Sandbox is starting. This can take a minute.";
-            liveText = "Windows Sandbox is starting";
+            ResetSteps(runMode == UninstallMode.Wait || (runMode == UninstallMode.Right && !string.IsNullOrEmpty(o.Package.UninstallCommand)));
+            live.Text = EnvName + " is starting. This can take a minute.";
+            liveText = EnvName + " is starting";
             runSince = stepSince = DateTime.Now;
             stepCur = -1;
             stepClock.Interval = 1000;
             stepClock.Start();
-            watch = new SandboxWatch(r.ResultsFolder, o.TimeoutMinutes);
-            watch.WaitMode = runMode == UninstallMode.Wait;
-            SandboxWatch mine = watch;
-            sandboxWork = BeginWork("Testing in Windows Sandbox: starting", delegate
+            showVm.Visible = env.Kind == TestEnvKind.HyperV;
+            EnvironmentWatch mine = watch;
+            sandboxWork = BeginWork("Testing in " + EnvName + ": starting", delegate
             {
-                // Stops waiting: the Windows Sandbox window stays and is closed by hand.
+                // Stops waiting. A virtual machine is turned off; the Windows Sandbox window stays and is closed by hand.
                 mine.Dispose();
                 OnUi(delegate { Stopped(); });
-            }, start, waitPanel);
-            watch.Progress += delegate (SandboxLive l) { OnUi(delegate { ShowLive(l); }); };
+            }, start, keepPanel);
+            watch.Watch.Progress += delegate (SandboxLive l) { OnUi(delegate { ShowLive(l); }); };
             watch.Finished += delegate (SandboxReport rep) { OnUi(delegate { Finish(rep); }); };
             watch.Start();
             UpdateButtons();
-            Log("Windows Sandbox started. Results: " + r.ResultsFolder);
+            Log(env.Title + " started. Results: " + r.ResultsFolder);
         }
 
         void OnUi(MethodInvoker m)
@@ -564,16 +663,16 @@ namespace PackVice
             {
                 // The sandbox is open and waits for the person: no clock and no hints, it has not stopped.
                 live.Text = liveText;
-                if (sandboxWork != null) SetWork(sandboxWork, "Windows Sandbox is open: " + (requestSent ? "waiting for the sandbox" : "waiting for you"), -1);
+                if (sandboxWork != null) SetWork(sandboxWork, EnvName + " is open: " + (requestSent ? "waiting for the " + Machine : "waiting for you"), -1);
                 return;
             }
             int total = (int)(DateTime.Now - runSince).TotalSeconds;
             int secs = (int)(DateTime.Now - stepSince).TotalSeconds;
             if (stepCur >= 0 && stepCur < steps.Items.Count && steps.Items[stepCur].SubItems[1].Text.StartsWith("Running", StringComparison.Ordinal))
                 steps.Items[stepCur].SubItems[1].Text = "Running " + BusyHints.Elapsed(secs);
-            string hint = BusyHints.For("sandbox " + liveText, total);
+            string hint = Vm ? null : BusyHints.For("sandbox " + liveText, total);
             live.Text = liveText + " (" + BusyHints.Elapsed(total) + ")" + (hint != null ? "  " + hint : "");
-            if (sandboxWork != null) SetWork(sandboxWork, "Testing in Windows Sandbox: " + liveText, -1);
+            if (sandboxWork != null) SetWork(sandboxWork, "Testing in " + EnvName + ": " + liveText, -1);
         }
 
         Work sandboxWork;
@@ -600,9 +699,35 @@ namespace PackVice
             }
             waitingForUser = false;
             waitPanel.Visible = false;
-            live.Text = "Stopped waiting for the test. Close the Windows Sandbox window if it is still open.";
+            showVm.Visible = false;
+            bool vm = runEnv != null && runEnv.Kind == TestEnvKind.HyperV;
+            live.Text = vm ? "Stopped the test. The virtual machine is being turned off."
+                : "Stopped waiting for the test. Close the Windows Sandbox window if it is still open.";
             UpdateButtons();
-            ShowResult(ResultKind.Info, "Cancelled: the Windows Sandbox test.", "PackVice stopped waiting. Close the Windows Sandbox window yourself if it is still open.");
+            if (vm)
+            {
+                StopEnvironment(null);
+                ShowResult(ResultKind.Info, "Cancelled: the Hyper-V test.", "The virtual machine is turned off and reverted as set in Settings > Hyper-V.");
+            }
+            else ShowResult(ResultKind.Info, "Cancelled: the Windows Sandbox test.", "PackVice stopped waiting. Close the Windows Sandbox window yourself if it is still open.");
+        }
+
+        // Off the window thread: record first, then stop, because stopping a virtual machine takes a while.
+        void StopEnvironment(SandboxReport rep)
+        {
+            ITestEnvironment env = runEnv;
+            TestEnvRun r = run;
+            SandboxOptions o = runOptions;
+            string fingerprint = runFingerprint;
+            bool other = otherUninstall;
+            if (env == null || r == null) return;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                if (rep != null && o != null && !o.Discover && fingerprint != null)
+                    TestRecorder.TrySave(rep, o, fingerprint, env.Kind, other, SafeLog);
+                try { env.Stop(r); }
+                catch (Exception ex) { SafeLog("Could not stop " + env.Title + ": " + ex.Message); }
+            });
         }
 
         void ResetSteps(bool withUninstall)
@@ -642,7 +767,7 @@ namespace PackVice
                 waitUninstall.Enabled = waitFinish.Enabled = false;
                 if (l.Attempt > 0 && l.Step == "uninstall")
                 {
-                    waitResult.Text = "Uninstalling in the sandbox" + (l.Attempt > 1 ? " (attempt " + l.Attempt.ToString(CultureInfo.InvariantCulture) + ")" : "") + "...";
+                    waitResult.Text = "Uninstalling in the " + Machine + (l.Attempt > 1 ? " (attempt " + l.Attempt.ToString(CultureInfo.InvariantCulture) + ")" : "") + "...";
                     waitResult.Visible = true;
                     ClearAttemptRows(l.Attempt);
                 }
@@ -673,14 +798,17 @@ namespace PackVice
             if (sandboxWork == null && report == rep) return;
             report = rep;
             StopClock();
+            showVm.Visible = false;
+            StopEnvironment(rep);
             SandboxVerdict v = rep.Verdict(pkg != null ? pkg.ReturnCodes : null);
             ShowReport(rep, v);
             Usage.Count(v.IsPass ? UsageCounters.SandboxPassed : UsageCounters.SandboxFailed);
-            string text = "Sandbox test: " + v.Headline.ToLowerInvariant() + ".";
+            bool vm = runEnv != null && runEnv.Kind == TestEnvKind.HyperV;
+            string text = (vm ? "Hyper-V" : "Sandbox") + " test: " + v.Headline.ToLowerInvariant() + ".";
             Log(text);
             if (Host != null) Host.Note(text);
             string first = v.Problems.Count > 0 ? v.Problems[0] : v.Warnings.Count > 0 ? v.Warnings[0] : rep.Closed ? "The Windows Sandbox window was closed before you finished." : "";
-            ShowResult(v.Outcome == SandboxOutcome.Passed ? ResultKind.Done : v.Outcome == SandboxOutcome.PassedWithWarnings ? ResultKind.Info : ResultKind.Failed, "Sandbox test: " + v.Headline.ToLowerInvariant() + ".", first);
+            ShowResult(v.Outcome == SandboxOutcome.Passed ? ResultKind.Done : v.Outcome == SandboxOutcome.PassedWithWarnings ? ResultKind.Info : ResultKind.Failed, text, first);
         }
 
         void ClearReport()
@@ -841,8 +969,8 @@ namespace PackVice
             bool installOk = install != null && !install.TimedOut && install.ExitCode.HasValue
                 && SandboxReport.KindOf(install.ExitCode.Value, codes) != ReturnCodeKind.Failed && SandboxReport.KindOf(install.ExitCode.Value, codes) != ReturnCodeKind.Retry;
             waitText.Text = installOk
-                ? "Open the Apps list, the Start menu and the files in the Windows Sandbox window. When you are ready, uninstall from here. You can change the command and try again."
-                : "The install did not end well (see the list above). You can still look around in the Windows Sandbox window, then finish, or try an uninstall command.";
+                ? "Open the Apps list, the Start menu and the files in the " + Window + ". When you are ready, uninstall from here. You can change the command and try again."
+                : "The install did not end well (see the list above). You can still look around in the " + Window + ", then finish, or try an uninstall command.";
             waitNote.Text = waitChoices.Count > 1 ? "Pick a command from the new uninstall entries, or write your own." : "";
             waitNote.Visible = waitNote.Text.Length > 0;
             if (ran)
@@ -893,7 +1021,7 @@ namespace PackVice
             waitNote.Visible = waitNote.Text.Length > 0;
         }
 
-        bool SandboxOpen { get { return run != null && watch != null && !watch.IsFinished; } }
+        bool SandboxOpen { get { return run != null && runEnv != null && watch != null && !watch.IsFinished; } }
 
         void SendUninstall()
         {
@@ -912,9 +1040,10 @@ namespace PackVice
             catch (Exception ex) { Error(ex); return; }
             requestId = id;
             requestSent = true;
-            waitResult.Text = "Sent to the sandbox. The uninstall starts in a moment.";
+            if (runOptions != null && command != (runOptions.Package.UninstallCommand ?? "").Trim()) otherUninstall = true;
+            waitResult.Text = "Sent to the " + Machine + ". The uninstall starts in a moment.";
             waitResult.Visible = true;
-            Log("Uninstall in the sandbox: " + command);
+            Log("Uninstall in the " + Machine + ": " + command);
             UpdateButtons();
         }
 
@@ -926,9 +1055,9 @@ namespace PackVice
             catch (Exception ex) { Error(ex); return; }
             requestId = id;
             requestSent = true;
-            waitResult.Text = "Finishing. The sandbox collects the logs...";
+            waitResult.Text = "Finishing. The " + Machine + " collects the logs...";
             waitResult.Visible = true;
-            Log("Finish requested in the sandbox.");
+            Log("Finish requested in the " + Machine + ".");
             UpdateButtons();
         }
 
@@ -1099,8 +1228,8 @@ namespace PackVice
         public override List<PageCommand> Commands()
         {
             List<PageCommand> l = new List<PageCommand>();
-            l.Add(new PageCommand("Start the sandbox test", "Install and uninstall in Windows Sandbox", delegate { Start(); }));
-            l.Add(new PageCommand("Check Windows Sandbox again", "Is it turned on and free?", delegate { CheckSandbox(); }));
+            l.Add(new PageCommand("Start the sandbox test", "Install and uninstall in the chosen test environment", delegate { Start(); }));
+            l.Add(new PageCommand("Check Windows Sandbox again", "Or Hyper-V, when it is chosen: is it ready?", delegate { CheckEnvironment(); }));
             PageCommand copy = new PageCommand("Copy the command that turns on Windows Sandbox", SandboxCheck.EnableCommand, delegate { Menus.Copy(SandboxCheck.EnableCommand); });
             l.Add(copy);
             PageCommand folder = new PageCommand("Open the results folder", "Of the last test", delegate { OpenResults(); });
@@ -1112,6 +1241,7 @@ namespace PackVice
         // --select report (the default): the wrapper that left an entry behind, with the fix. clean: a test that passed.
         // entry: the same report with an entry selected. running: a test in progress. waiting: Wait mode, installed, the
         // panel shown. attempt: Wait mode after one uninstall that left an entry behind. noun: Do not uninstall, the report.
+        // hyperv: the form with a Hyper-V machine chosen.
         public override void Shot(ShotRequest r)
         {
             string sel = r == null ? null : r.Select;
@@ -1125,7 +1255,18 @@ namespace PackVice
             Handoff h = Handoff.ForPackage(HandoffActions.Test, p);
             h.From = PageIds.IntunePackage;
             Receive(h);
-            ShowStatus(SandboxStatus.Ready);
+            ShowStatus(true, "Windows Sandbox is ready.", null);
+            loadingChoice = true;
+            if (testIn.Items.Count < 2) testIn.Items.Add("Hyper-V: Win11-Test (Clean)");
+            else testIn.Items[1] = "Hyper-V: Win11-Test (Clean)";
+            testIn.SelectedIndex = sel == "hyperv" ? 1 : 0;
+            loadingChoice = false;
+            ShowKind();
+            if (sel == "hyperv")
+            {
+                ShowStatus(true, "Hyper-V: Win11-Test (Clean) is ready.", null);
+                return;
+            }
             if (sel == "running")
             {
                 ResetSteps(true);

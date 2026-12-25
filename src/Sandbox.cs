@@ -193,6 +193,8 @@ namespace PackVice
         public bool Run32Bit = true;
         public int TimeoutMinutes = 30;
         public bool CloseWhenDone;
+        // Where the run goes. A Hyper-V run has no .wsb file and never shuts down by itself.
+        public TestEnvKind Target;
         public UninstallMode Uninstall = UninstallMode.Right;
         // Minutes that the sandbox waits for a request in Wait mode, counted again after every attempt.
         public const int WaitMinutes = 120;
@@ -310,7 +312,7 @@ namespace PackVice
             return Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PackVice"), "Sandbox");
         }
 
-        // Writes the run folder with the scripts and the .wsb file. Does not start the sandbox.
+        // Writes the run folder with the scripts and, for Windows Sandbox, the .wsb file. Does not start anything.
         public static SandboxRun Prepare(SandboxOptions o, string root, Action<string> log)
         {
             if (o == null || o.Package == null) throw new InvalidOperationException("There is nothing to test.");
@@ -341,8 +343,11 @@ namespace PackVice
             WriteScript(Path.Combine(run.ToolsFolder, "step.ps1"), SandboxScripts.Step(o));
             WriteScript(Path.Combine(run.ToolsFolder, "detect.ps1"), SandboxScripts.Detect(o));
             SafeIo.WriteAtomic(Path.Combine(run.ToolsFolder, "config.json"), SandboxScripts.Config(o), new UTF8Encoding(false));
-            run.WsbPath = Path.Combine(run.RunFolder, "PackVice.wsb");
-            SafeIo.WriteAtomic(run.WsbPath, WsbFile.Build(o, run.RunFolder, run.ContentFolder), new UTF8Encoding(false));
+            if (o.Target == TestEnvKind.WindowsSandbox)
+            {
+                run.WsbPath = Path.Combine(run.RunFolder, "PackVice.wsb");
+                SafeIo.WriteAtomic(run.WsbPath, WsbFile.Build(o, run.RunFolder, run.ContentFolder), new UTF8Encoding(false));
+            }
             Prune(root, run.RunFolder);
             return run;
         }

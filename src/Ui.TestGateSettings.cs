@@ -1,8 +1,8 @@
-// Placeholder: package P1 replaces this file.
 namespace PackVice
 {
     using System.Windows.Forms;
 
+    // Settings > Test before publish.
     public sealed class TestGateSettings : ISettingsSection
     {
         public string Id { get { return "testgate"; } }
@@ -13,7 +13,12 @@ namespace PackVice
         public Control Create(IAppHost host)
         {
             FieldGrid g = new FieldGrid();
-            g.Note("Coming in this version.");
+            g.Note("Publish to Intune asks for a passed test of exactly the package you publish: install, detection, uninstall and detection again.");
+            CheckBox allow = Ui.Check("Allow publishing without a passed test (PackVice asks first)", TestGate.OverrideAllowed);
+            allow.Enabled = !TestGate.Locked;
+            allow.CheckedChanged += delegate { TestGate.Store.Set(PrefKeys.PublishWithoutTest, allow.Checked ? "1" : "0"); };
+            g.Add(null, allow);
+            if (TestGate.Locked) g.Note("Your organization requires a passed test.");
             return g;
         }
     }

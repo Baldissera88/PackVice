@@ -1,11 +1,30 @@
-// Placeholder: package P1 replaces this file.
 namespace PackVice
 {
     using System;
 
     public static class TestEnvironments
     {
-        // "sandbox" or "hyperv". Tests replace it. null until the environments are there.
-        public static Func<string, ITestEnvironment> Create = delegate (string key) { return null; };
+        public const string Sandbox = "sandbox", HyperV = "hyperv";
+
+        // "sandbox" or "hyperv", else null. Tests replace it.
+        public static Func<string, ITestEnvironment> Create = CreateDefault;
+
+        public static ITestEnvironment CreateDefault(string key)
+        {
+            if (string.Equals(key, Sandbox, StringComparison.OrdinalIgnoreCase)) return new SandboxEnvironment();
+            if (string.Equals(key, HyperV, StringComparison.OrdinalIgnoreCase)) return new HyperVEnvironment(HyperVConfig.FromSettings());
+            return null;
+        }
+
+        public static string Key(TestEnvKind kind)
+        {
+            return kind == TestEnvKind.HyperV ? HyperV : Sandbox;
+        }
+
+        // The words for the key that a test record holds.
+        public static string Name(string key)
+        {
+            return string.Equals(key, HyperV, StringComparison.OrdinalIgnoreCase) ? "Hyper-V" : "Windows Sandbox";
+        }
     }
 }

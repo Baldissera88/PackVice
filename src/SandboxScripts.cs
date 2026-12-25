@@ -37,7 +37,8 @@ namespace PackVice
             w.Str("uninstallMode", UninstallModes.Key(mode));
             w.Num("waitMinutes", (long)SandboxOptions.WaitMinutes);
             w.Bool("discover", o.Discover);
-            w.Bool("closeWhenDone", o.CloseWhenDone);
+            // Shutting a virtual machine down would take the results with it; PackVice turns it off itself.
+            w.Bool("closeWhenDone", o.CloseWhenDone && o.Target != TestEnvKind.HyperV);
             w.End();
             return w.ToString();
         }

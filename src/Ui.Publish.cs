@@ -171,6 +171,8 @@ namespace PackVice
             btnPublish.Click += delegate { StartPublish(); };
             AddHeadButton(btnPublish);
 
+            BuildGate();
+
             // 1. Account
             FieldGrid g1 = new FieldGrid();
             g1.Full(new SignInStrip());
@@ -349,6 +351,154 @@ namespace PackVice
             AddCard(progressStack, "Publishing", g);
         }
 
+        // ---------- the test gate ----------
+
+        readonly TableLayoutPanel gatePanel = new TableLayoutPanel();
+        readonly Label gateText = new Label();
+        Button btnGateTest, btnGateSkip;
+        // The files inside the .intunewin, read in the background; null while reading or when it could not be read.
+        List<KeyValuePair<string, string>> gateContent;
+        string gateStamp, gateError;
+        int gateRead;
+        // The fingerprint that the person has already chosen to publish without a test.
+        string gateSkipped;
+        // The made-up answer of a screenshot run.
+        GateResult gateShot;
+
+        void BuildGate()
+        {
+            gatePanel.ColumnCount = 2;
+            gatePanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            gatePanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            gatePanel.AutoSize = true;
+            gatePanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            gatePanel.Dock = DockStyle.Top;
+            gatePanel.Margin = new Padding(0, 0, 0, Dpi.S(6));
+            gateText.AutoSize = true;
+            gateText.Font = Fonts.UiSemibold;
+            gateText.Anchor = AnchorStyles.Left;
+            gateText.MaximumSize = new Size(Dpi.S(620), 0);
+            gatePanel.Controls.Add(gateText, 0, 0);
+            btnGateTest = Ui.Button("Test now", delegate { TestNow(); });
+            btnGateSkip = Ui.Button("Publish without a test", delegate { StartPublish(); });
+            FlowLayoutPanel row = Ui.Row(btnGateTest, btnGateSkip);
+            row.Anchor = AnchorStyles.Right;
+            gatePanel.Controls.Add(row, 1, 0);
+            gatePanel.Visible = false;
+            formStack.Controls.Add(gatePanel);
+        }
+
+        // Path, size and time of a file, so that a package made again is read again.
+        static string Stamp(string path)
+        {
+            try
+            {
+                FileInfo f = new FileInfo(path);
+                return f.Exists ? path + "|" + f.Length.ToString(CultureInfo.InvariantCulture) + "|" + f.LastWriteTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture) : null;
+            }
+            catch (Exception) { return null; }
+        }
+
+        void ReadForGate(string path)
+        {
+            int mine = ++gateRead;
+            gateContent = null;
+            gateError = null;
+            gateStamp = Stamp(path);
+            Dlg.Work<List<KeyValuePair<string, string>>>(this, delegate { return IntuneWinContent.Read(path, null); },
+                delegate (List<KeyValuePair<string, string>> l) { if (mine == gateRead) { gateContent = l; Changed(); } },
+                delegate (Exception ex) { if (mine == gateRead) { gateError = Dlg.Plain(ex); Changed(); } });
+        }
+
+        // null when there is no package yet, or while it is being read.
+        GateResult CheckGate(out string fingerprint)
+        {
+            fingerprint = null;
+            if (info == null || (gateContent == null && gateError == null)) return null;
+            if (gateContent != null) fingerprint = PackageFingerprint.Compute(gateContent, Collect());
+            return TestGate.Check(fingerprint, TestRecordStore.Default);
+        }
+
+        // Draws the line and returns what it says, or null while there is nothing to say.
+        GateResult ShowGate()
+        {
+            if (info == null) { gatePanel.Visible = false; return null; }
+            string fingerprint;
+            GateResult g = gateShot ?? CheckGate(out fingerprint);
+            ShowGate(g);
+            return g;
+        }
+
+        void ShowGate(GateResult g)
+        {
+            gatePanel.Visible = true;
+            if (g == null)
+            {
+                gateText.Text = "Checking whether this package has been tested...";
+                gateText.Tag = "muted";
+            }
+            else
+            {
+                bool passed = g.Allowed && !g.Overridden;
+                gateText.Text = g.Reason;
+                gateText.Tag = passed ? null : "warn";
+            }
+            btnGateTest.Visible = g != null && (!g.Allowed || g.Overridden);
+            btnGateSkip.Visible = g != null && g.Overridden;
+            btnGateSkip.Enabled = btnPublish.Enabled;
+            if (Theme != null)
+            {
+                UiStyle.Apply(gateText, Theme);
+                if (g != null && g.Allowed && !g.Overridden) gateText.ForeColor = Theme.OkFg;
+            }
+        }
+
+        // False, with the reason on the page, when the package may not go to Intune.
+        bool GatePasses()
+        {
+            string path = txtWin.Text.Trim();
+            if (info != null && Stamp(path) != gateStamp)
+            {
+                // The file changed on disk since it was read.
+                LoadWin(path);
+                ShowResult(ResultKind.Info, "The .intunewin file has changed. It is read again; choose Publish when that is done.", "");
+                return false;
+            }
+            string fingerprint;
+            GateResult g = CheckGate(out fingerprint);
+            if (g == null)
+            {
+                ShowResult(ResultKind.Info, "The package is still being checked. Try again in a moment.", "");
+                return false;
+            }
+            if (!g.Allowed)
+            {
+                Usage.Count(UsageCounters.GateBlocked);
+                ShowResult(ResultKind.Info, g.Reason, gateError ?? "", new ResultAction("Test now", Glyph.Sandbox, delegate { TestNow(); }));
+                return false;
+            }
+            if (g.Overridden && (fingerprint == null || fingerprint != gateSkipped))
+            {
+                if (Dlg.Choose(FindForm(), AppInfo.Name, g.Reason.Replace(" You can publish without a passed test.", "") + " Publish it without a passed test?", "Publish without a test", "Cancel") != 0) return false;
+                TestGate.RecordOverride(fingerprint, Collect().Name);
+                gateSkipped = fingerprint;
+                Log("Publishing without a passed test.");
+            }
+            return true;
+        }
+
+        // The test page gets this exact .intunewin, not the source folder, which may have changed since it was made.
+        void TestNow()
+        {
+            if (publishing) return;
+            AppPackage p = Collect().Clone();
+            p.IntuneWinPath = txtWin.Text.Trim();
+            p.SourceFolder = null;
+            Handoff h = Handoff.ForPackage(HandoffActions.Test, p);
+            h.From = PageIds.Publish;
+            if (!Go(PageIds.Sandbox, h)) Log("That page is not available in this build.");
+        }
+
         // ---------- shell ----------
 
         public override void Activate(ShellContext ctx, string state)
@@ -364,7 +514,8 @@ namespace PackVice
         }
 
         // Screenshot mode: a made-up sign-in, package and progress, nothing is read from this PC or sent anywhere.
-        // --select progress shows the upload at 64 percent, --select done shows the finished view.
+        // --select progress shows the upload at 64 percent, --select done shows the finished view. --select gate-blocked and
+        // gate-override show the other two lines of the test check.
         public override void Shot(ShotRequest r)
         {
             SignInState.UseShotAccount();
@@ -384,6 +535,14 @@ namespace PackVice
             UiStyle.Apply(lblFacts, Theme);
             Changed();
             string sel = r == null ? null : r.Select;
+            GateResult gate = new GateResult();
+            gate.Allowed = sel != "gate-blocked";
+            gate.Overridden = sel == "gate-override";
+            gate.Reason = sel == "gate-blocked" ? "Not tested. Publish needs a passed test of this exact package."
+                : sel == "gate-override" ? "Not tested. You can publish without a passed test."
+                : "Tested: passed in Windows Sandbox on 24 Dec 2026 (this exact package).";
+            gateShot = gate;
+            Changed();
             if (sel != "progress" && sel != "done" && sel != "waiting" && sel != "failed") return;
 
             string what = "Example Notes 4.2.0";
@@ -488,6 +647,18 @@ namespace PackVice
             }
             BackToForm();
             AppPackage p = h.Package.Clone();
+            // Handed back from the test: the commands and rules that were tried there, into the form as it is.
+            if (h.From == PageIds.Sandbox && h.Action == HandoffActions.Prefill && info != null)
+            {
+                loading = true;
+                txtInstall.Text = p.InstallCommand ?? "";
+                txtUninstall.Text = p.UninstallCommand ?? "";
+                pkg.Detection = p.Detection;
+                RefreshLists();
+                loading = false;
+                Changed();
+                return;
+            }
             string action = h.Action;
             string intuneId = p.IntuneAppId;
             Fill(p);
@@ -548,6 +719,8 @@ namespace PackVice
         void LoadWin(string path)
         {
             info = null;
+            gateRead++;
+            gateContent = null;
             lblFacts.Tag = "muted";
             if (string.IsNullOrEmpty(path))
             {
@@ -568,6 +741,7 @@ namespace PackVice
             {
                 if (mine != winRead) return;
                 info = i;
+                ReadForGate(path);
                 StringBuilder b = new StringBuilder();
                 b.Append("Setup file: " + i.SetupFile + ". Content: " + MegaBytes(i.UnencryptedContentSize) + ", " + MegaBytes(i.EncryptedSize) + " encrypted.");
                 if (i.HasMsiInfo) b.Append(" MSI product code " + i.MsiProductCode + ", version " + i.MsiProductVersion + ".");
@@ -1115,6 +1289,8 @@ namespace PackVice
             if (loading || btnPublish == null || lblProblem == null) return;
             string p = Problem();
             btnPublish.Enabled = p == null && !publishing;
+            GateResult gate = ShowGate();
+            if (p == null && gate != null && !gate.Allowed) p = gate.Reason;
             lblProblem.Tag = p == null ? null : "warn";
             lblProblem.Text = p ?? "Ready to publish.";
             if (Theme != null) UiStyle.Apply(lblProblem, Theme);
@@ -1167,6 +1343,7 @@ namespace PackVice
             if (publishing) return;
             string problem = Problem();
             if (problem != null) { ShowResult(ResultKind.Info, problem, ""); return; }
+            if (!GatePasses()) return;
             AppPackage p = Collect();
             IntuneWinInfo winfo = info;
             PublishRequest req = new PublishRequest();

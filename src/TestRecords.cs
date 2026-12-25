@@ -110,6 +110,13 @@ namespace PackVice
         public static string Compute(string contentFolder, AppPackage p)
         {
             if (p == null) throw new ArgumentNullException("p");
+            return Compute(Content(contentFolder), p);
+        }
+
+        // The relative path (with /) and the SHA-256 in hex of every file, sorted. It can be kept, so a fingerprint can be
+        // made again after the commands or rules changed without reading the files again.
+        public static List<KeyValuePair<string, string>> Content(string contentFolder)
+        {
             if (string.IsNullOrEmpty(contentFolder) || !Directory.Exists(contentFolder))
                 throw new DirectoryNotFoundException("The content folder was not found.");
             string root = Path.GetFullPath(contentFolder).TrimEnd('\\', '/');
@@ -118,6 +125,23 @@ namespace PackVice
             foreach (string f in Directory.GetFiles(root, "*", SearchOption.AllDirectories))
                 files.Add(new KeyValuePair<string, string>(f.Substring(root.Length + 1).Replace('\\', '/'), f));
             files.Sort(delegate (KeyValuePair<string, string> a, KeyValuePair<string, string> b) { return string.CompareOrdinal(a.Key, b.Key); });
+
+            using (SHA256 sha = SHA256.Create())
+            {
+                for (int i = 0; i < files.Count; i++)
+                {
+                    using (FileStream s = new FileStream(files[i].Value, FileMode.Open, FileAccess.Read, FileShare.Read))
+                        files[i] = new KeyValuePair<string, string>(files[i].Key, Hex(sha.ComputeHash(s)));
+                }
+            }
+            return files;
+        }
+
+        // The same from a list that Content made.
+        public static string Compute(List<KeyValuePair<string, string>> content, AppPackage p)
+        {
+            if (content == null) throw new ArgumentNullException("content");
+            if (p == null) throw new ArgumentNullException("p");
 
             // Intune wants every detection rule to match, so their order says nothing.
             List<string> rules = new List<string>();
@@ -136,12 +160,11 @@ namespace PackVice
             using (BinaryWriter b = new BinaryWriter(m, new UTF8Encoding(false)))
             {
                 // Every text is written with its length before it, so no two packages give the same bytes.
-                b.Write(files.Count);
-                foreach (KeyValuePair<string, string> f in files)
+                b.Write(content.Count);
+                foreach (KeyValuePair<string, string> f in content)
                 {
                     b.Write(f.Key);
-                    using (FileStream s = new FileStream(f.Value, FileMode.Open, FileAccess.Read, FileShare.Read))
-                        b.Write(sha.ComputeHash(s));
+                    b.Write(Bytes(f.Value));
                 }
                 b.Write(Normalize(p.InstallCommand));
                 b.Write(Normalize(p.UninstallCommand));
@@ -149,11 +172,22 @@ namespace PackVice
                 foreach (string rule in rules) b.Write(rule);
                 b.Write(p.Context.ToString());
                 b.Flush();
-
-                StringBuilder hex = new StringBuilder(Prefix);
-                foreach (byte x in sha.ComputeHash(m.ToArray())) hex.Append(x.ToString("x2", CultureInfo.InvariantCulture));
-                return hex.ToString();
+                return Prefix + Hex(sha.ComputeHash(m.ToArray()));
             }
+        }
+
+        static string Hex(byte[] data)
+        {
+            StringBuilder hex = new StringBuilder(data.Length * 2);
+            foreach (byte x in data) hex.Append(x.ToString("x2", CultureInfo.InvariantCulture));
+            return hex.ToString();
+        }
+
+        static byte[] Bytes(string hex)
+        {
+            byte[] b = new byte[hex.Length / 2];
+            for (int i = 0; i < b.Length; i++) b[i] = byte.Parse(hex.Substring(i * 2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+            return b;
         }
 
         // One kind of line end, no spaces at the end of a line, nothing blank before or after.
