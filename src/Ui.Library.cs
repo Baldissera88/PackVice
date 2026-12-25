@@ -21,7 +21,7 @@ namespace PackVice
         readonly TextBox details = new TextBox();
         readonly Label empty = new Label();
         readonly ImageList icons = new ImageList();
-        Button change, useDefault, edit, setIcon, checkWinget, export, delete, buildWin, sandbox, publish, openSource, newVersionButton;
+        Button change, useDefault, edit, setIcon, checkWinget, export, delete, buildWin, sandbox, publish, openSource, newVersionButton, watch;
         FlatButton headNew;
 
         LibraryStore store;
@@ -102,6 +102,8 @@ namespace PackVice
             sandbox = Ui.Button("Test in Sandbox", delegate { HandOffSelected(PageIds.Sandbox, HandoffActions.Test); });
             publish = Ui.Button("Publish", delegate { ShowPublishMenu(); });
             openSource = Ui.Button("Open source folder", delegate { OpenSource(); });
+            watch = Ui.Button("Watch for updates...", delegate { HandOffSelected(PageIds.Watch, HandoffActions.Open); });
+            watch.Visible = !Policy.IsOn(PolicyNames.DisableUpdateWatch);
 
             TableLayoutPanel top = new TableLayoutPanel();
             top.AutoSize = true;
@@ -147,7 +149,7 @@ namespace PackVice
             right.Controls.Add(versionList, 0, 2);
             right.Controls.Add(details, 0, 3);
             right.Controls.Add(Ui.Row(newVersionButton, edit, setIcon, checkWinget, export, delete), 0, 4);
-            right.Controls.Add(Ui.Row(buildWin, sandbox, publish, openSource), 0, 5);
+            right.Controls.Add(Ui.Row(buildWin, sandbox, publish, openSource, watch), 0, 5);
 
             TableLayoutPanel split = new TableLayoutPanel();
             split.Dock = DockStyle.Fill;
@@ -473,7 +475,7 @@ namespace PackVice
             newVersionButton.Enabled = headNew.Enabled = app;
             edit.Enabled = setIcon.Enabled = export.Enabled = delete.Enabled = app;
             checkWinget.Enabled = app && !string.IsNullOrEmpty(SelectedApp.WingetId) && Services.Http != null && !Policy.IsOn(PolicyNames.DisableWinget);
-            buildWin.Enabled = sandbox.Enabled = ver;
+            buildWin.Enabled = sandbox.Enabled = watch.Enabled = ver;
             publish.Enabled = ver && !Policy.IsOn(PolicyNames.DisableGraphSignIn);
             openSource.Enabled = ver && !string.IsNullOrEmpty(SelectedVersion.SourceFolder);
         }

@@ -698,5 +698,21 @@ namespace PackVice
             public void Log(string text) { }
             public void Progress(int percent, string text) { }
         }
+
+        // Assigns an app that is already in Intune. The assignments it has stay; a new one for the same target replaces the
+        // old one. Throws PublishException.
+        public void Assign(string appId, List<AppAssignment> a, IJob job)
+        {
+            if (!Guids.IsGuid(appId)) throw new ArgumentException("The app id is not a GUID.");
+            this.job = job ?? new NoJob();
+            this.cancel = this.job.Cancel;
+            this.mode = HandoffActions.PublishUpdate;
+            this.createdAppId = null;
+            this.targetAppId = appId;
+            this.step = PublishStep.Assign;
+            WaitPublished(appId);
+            List<Dictionary<string, object>> existing = new IntuneApps(graph).GetAssignments(appId, cancel);
+            Call("POST", IntuneAppJson.AppUrl(appId) + "/assign", IntuneAppJson.Assign(a, existing), "assign the app", true);
+        }
     }
 }
