@@ -6,7 +6,8 @@ All versions of PackVice, newest first.
 
 | Version | Highlights | Upgrade |
 |---|---|---|
-| **3.1.3** (latest) | The MSI editor adds a file, such as a new icon, with Add row, and replaces or saves the file of a row with a click anywhere on it | Run the 3.1.3 MSI. It replaces any earlier version |
+| **3.2.0** (latest) | A PackVice menu when you right-click installers, scripts, packages and folders in File Explorer, and a small version chip instead of the big card | Run the 3.2.0 MSI. It replaces any earlier version |
+| 3.1.3 | The MSI editor adds a file, such as a new icon, with Add row, and replaces or saves the file of a row with a click anywhere on it | |
 | 3.1.2 | The update to 3.1.1 stopped with code 1603. 3.1.2 installs, and closes a running PackVice first | |
 | 3.1.1 | Installing the MSI while PackVice is open closes PackVice first, so the new version is in place at once | |
 | 3.1.0 | The Start page shows the installed version and whether an update is out, and PackVice checks for one every time it opens | |
@@ -21,6 +22,41 @@ All versions of PackVice, newest first.
 | 0.0.2 | First public preview: Analyze, MSI editor with MST transforms, Build MSI, Script to EXE / MSI, EXE version and icon, Intune package, Sign | |
 
 ![PackVice Home in the Vice theme](docs/images/home.png)
+
+## PackVice 3.2.0
+
+25 December 2026.
+
+| | |
+|---|---|
+| Product code | `{750ED98A-7AD6-43C6-A90D-39DD5E09634C}` |
+| Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (unchanged) |
+| Files | `PackVice.msi`, `PackVice.exe`, `SHA256SUMS.txt` |
+
+PackVice 3.2.0 opens your files from File Explorer straight on the page you want, and gives the top of Home back to your work.
+
+### New
+
+- **Right-click in File Explorer.** A **PackVice** submenu opens the file or folder on the page you choose. On Windows 11 it is under **Show more options** (Shift+F10).
+  - `.msi`: Open in the MSI editor, Analyze, Run checks, Make an Intune package, Test in Sandbox
+  - `.mst`: Open in the MSI editor
+  - `.exe`: Analyze, Wrap in an MSI, Make an Intune package, Test in Sandbox, Edit version and icon, Sign
+  - `.ps1`: Make an EXE or MSI, Sign; `.bat`, `.cmd`, `.vbs`: Make an EXE or MSI
+  - `.intunewin`: Open in PackVice
+  - Folders: Make an Intune package, Build an MSI from this folder
+- **The MSI adds the menu for everyone.** The portable `PackVice.exe` adds it for you only, without administrator rights, in the new **Settings > File Explorer**. When you install the MSI after that, the same page offers to remove the menu of the portable copy, so the installed one is used.
+- **Wrap in an MSI, Make an Intune package and Test in Sandbox take a setup file** from the menu: the silent switches are guessed as Analyze does. Opening the same file again, for example from Recent, keeps what you typed in the form.
+- **A version chip after the name on Home**, for example `3.2.0` with a dot: green when up to date, grey when the last check could not be made, pulsing while it checks, none when the check is off. Point at it for the full line; select it, or press Enter or Space, to open Settings > Updates. When a new version is ready the chip turns pink and a slim bar offers **What's new** and **Update**. Close the bar and it stays closed for that version. This is the same chip as in the other Vice tools.
+- **Why a check failed**, on the chip, in Settings > Updates and in About: GitHub asked PackVice to wait (with the time of the next try, shown quietly), the proxy asked for a sign-in, the connection was not trusted, github.com could not be found, GitHub did not answer in time, or a status such as 502 Bad Gateway. Settings > Updates has a Version row, Last tried and the **Details** of the last failed check.
+- **Command line: `--to <page> <file or folder>`** opens a file on a given page, as the menu does. `--update <state>` shows the chip in a given state in pictures (`--shot`).
+
+### Changed
+
+- The big version card on Home is gone; the chip and the bar take its place.
+- After GitHub asks PackVice to wait, the automatic checks wait until the time GitHub gave and then check once; **Check now** always asks. A wait further away than a day is ignored.
+- When **Update**'s second look at GitHub fails, PackVice installs the newer release it already showed (still checked against `SHA256SUMS.txt`), and says why when there is nothing newer to install.
+- A check from About, Settings or Help also updates the chip and the bar.
+- The installer replaces the old **Open in PackVice** and **Analyze in PackVice** entries with the submenu, also on an upgrade. PackVice still never becomes the program that opens installers: a double-click on an `.msi` or `.exe` runs it.
 
 ## PackVice 3.1.3
 
@@ -326,13 +362,14 @@ PackVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs o
 
 | Package | How to upgrade from an earlier version |
 |---|---|
-| PackVice.msi | Run the 3.1.3 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build in place, with no uninstall needed |
+| PackVice.msi | Run the 3.2.0 MSI. It replaces 3.0.0, 0.0.2 and the 1.0.0 test build in place, with no uninstall needed |
 | PackVice.exe (portable) | Use the new PackVice.exe. Your settings stay |
 
 | MSI setting | Value |
 |---|---|
 | Install command | `msiexec /i PackVice.msi /qn` |
-| Uninstall command | `msiexec /x {25F5D299-D20B-48FC-960C-6263A1D1EAFD} /qn` |
+| Uninstall command | `msiexec /x {750ED98A-7AD6-43C6-A90D-39DD5E09634C} /qn` |
+| Product code (3.2.0) | `{750ED98A-7AD6-43C6-A90D-39DD5E09634C}` |
 | Product code (3.1.3) | `{25F5D299-D20B-48FC-960C-6263A1D1EAFD}` |
 | Product code (3.1.2) | `{CE7EC6E0-2B53-4658-9B7C-A1BDD7D89D30}` |
 | Product code (3.1.1) | `{A8D9DF3A-C4E8-49CA-AA69-366A64DCF277}` |
@@ -348,4 +385,4 @@ PackVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs o
 | Product code (0.0.2) | `{BD186A9A-6FF3-45B9-8012-CDE80918EB50}` |
 | Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (the same for every version) |
 
-In Intune or Configuration Manager, add 3.1.3 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.
+In Intune or Configuration Manager, add 3.2.0 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.

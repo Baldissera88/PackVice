@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 3.1.3" src="https://img.shields.io/badge/version-3.1.3-005fb8">
+  <img alt="Version 3.2.0" src="https://img.shields.io/badge/version-3.2.0-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <img alt="PackVice Home with the version card, the recent files and the pages" src="docs/images/home.png" width="900">
+  <img alt="PackVice Home with the version chip, the recent files and the pages" src="docs/images/home.png" width="900">
 </p>
 
 PackVice is for endpoint admins who package apps for Intune and Configuration Manager. It reads an installer and tells you how to install it silently, edits MSI files like Orca, builds clean MSI packages, wraps EXE files and scripts, makes `.intunewin` files, tests the install in Windows Sandbox and publishes the app to Intune. It is one portable `PackVice.exe`, it needs no extra software, and it is free to use.
@@ -34,14 +34,23 @@ PackVice is for endpoint admins who package apps for Intune and Configuration Ma
   </tr>
 </table>
 
-## What's new in 3.1
+## What's new in 3.2
 
 See the [changelog](CHANGELOG.md) for every detail.
 
-- **The version on the Start page.** A card at the top of Home shows the installed version, MSI or exe, its build date and the answer of the update check, with **Update**, **What's new** and **Check now**. The same card in every Vice tool.
-- **A check every time PackVice opens**, right after the window is shown. **Update** asks GitHub once more before it installs.
-- **The MSI closes a running PackVice** before it installs, so the new version is in place at once, also from Intune or Configuration Manager.
-- **Add files in the MSI editor**, such as another icon: **Add row** in the Icon or Binary table asks for the file and fills in the name. Replace or save the file of a row from anywhere on the row.
+- **Right-click in File Explorer.** A **PackVice** submenu on `.msi`, `.mst`, `.exe`, `.ps1`, `.bat`, `.cmd`, `.vbs`, `.intunewin` files and folders opens the file straight on the page you want: the MSI editor, Analyze, Run checks, Wrap in an MSI, Make an Intune package, Test in Sandbox, Edit version and icon, Sign or Make an EXE or MSI. The portable exe adds it for you in Settings > File Explorer. Installers still run on a double-click.
+- **A small version chip** after the name on Home, instead of the big card, and a slim bar only when a new version is ready. The same as in the other Vice tools.
+- **Why a check failed**, in a few words: GitHub asked PackVice to wait, the proxy wants a sign-in, the connection was not trusted, github.com could not be found, no answer in time, or a status such as 502.
+- **`--to <page> <file>`** opens a file on a given page from the command line.
+
+<details>
+<summary><b>What came in 3.1</b></summary>
+
+- The installed version and the update check on Home, and a check every time PackVice opens. Update asks GitHub once more before it installs.
+- The MSI closes a running PackVice before it installs.
+- Add files in the MSI editor, such as another icon, and replace or save the file of a row from anywhere on the row.
+
+</details>
 
 <details>
 <summary><b>What came in 3.0.0</b></summary>
@@ -70,7 +79,7 @@ Get the latest version from [Releases](../../releases/latest). Pick the package 
 
 | Package | Use it when |
 |---|---|
-| `PackVice.msi` | You install on one or many PCs, with Intune or Configuration Manager. Installs per machine into `C:\Program Files\PackVice`, adds a Start menu shortcut and an icon for `.pvproj` files, and makes `.pvproj` and `.pvapp` files open with PackVice. `.msi` and `.mst` files get **Open in PackVice** and `.exe` files **Analyze in PackVice** in the right-click menu, and `.intunewin` files get PackVice in *Open with*. PackVice never becomes the program that opens installers |
+| `PackVice.msi` | You install on one or many PCs, with Intune or Configuration Manager. Installs per machine into `C:\Program Files\PackVice`, adds a Start menu shortcut and an icon for `.pvproj` files, and makes `.pvproj` and `.pvapp` files open with PackVice. Adds a **PackVice** submenu to the right-click menu of `.msi`, `.mst`, `.exe`, scripts, `.intunewin` files and folders, and `.intunewin` files get PackVice in *Open with*. PackVice never becomes the program that opens installers |
 | `PackVice.exe` | You want a portable tool on a USB stick or a share. No install needed |
 | `SHA256SUMS.txt` | Checksums of the exe and the MSI, to check a download |
 
@@ -197,8 +206,8 @@ The account also needs an Intune role that can create and assign apps, such as I
 | Setting | Value |
 |---|---|
 | Install command | `msiexec /i PackVice.msi /qn` |
-| Uninstall command | `msiexec /x {25F5D299-D20B-48FC-960C-6263A1D1EAFD} /qn` |
-| Detection | MSI product code `{25F5D299-D20B-48FC-960C-6263A1D1EAFD}` (version 3.1.3) |
+| Uninstall command | `msiexec /x {750ED98A-7AD6-43C6-A90D-39DD5E09634C} /qn` |
+| Detection | MSI product code `{750ED98A-7AD6-43C6-A90D-39DD5E09634C}` (version 3.2.0) |
 | Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (the same for every version) |
 
 Each new version has a new product code, listed in the [changelog](CHANGELOG.md) and in the release notes. To deploy a new version with Intune or Configuration Manager, add it as a new app that supersedes the earlier one and detects the new product code.

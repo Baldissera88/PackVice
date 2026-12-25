@@ -32,7 +32,9 @@ Use a test PC (a virtual machine is fine) and, for Publish to Intune, a test ten
 - [ ] While a job runs (Build MSI, Winget download, Sign, Publish to Intune, Installed apps on another PC) the button that started it shows a spinner and its word, the busy strip shows what goes on, and the window does not stop. When it ends the result line shows under the head, with a button that goes on.
 - [ ] Publish to Intune shows "Waiting for Intune to prepare the upload" and "Intune is processing the file" with the seconds, and Cancel in the strip stops it after the current step.
 - [ ] Install over 3.0.0 with PackVice open, and uninstall with `msiexec /x {255F8BB8-0644-442D-87C2-D17B1E80B15F} /qn`.
-- [ ] Double-click a `.pvproj` and a `.pvapp` file. Right-click an `.msi` and `.mst` file: **Open in PackVice** is in the menu; an `.exe`: **Analyze in PackVice**. A double-click on an `.msi` or `.exe` still runs it. `.intunewin`: **Open with** lists PackVice.
+- [ ] Double-click a `.pvproj` and a `.pvapp` file. Right-click (Show more options on Windows 11) an `.msi`, `.mst`, `.exe`, `.ps1`, `.bat`, `.intunewin` file and a folder: the **PackVice** submenu has the entries of the table in the guide, and each opens the right page with the file. After an upgrade from 3.1.x the old **Open in PackVice** and **Analyze in PackVice** entries are gone. A double-click on an `.msi` or `.exe` still runs it.
+- [ ] Portable exe: Settings > File Explorer > **Add PackVice to the right-click menu**, the menu shows; **Remove it**, it is gone.
+- [ ] The version chip on Home: green dot when up to date; pink with the update bar when a newer release exists; point at it for the line; select it, Settings > Updates opens.
 - [ ] Add and remove Programs shows the icon and no Repair or Change button.
 
 ## 3. Updates

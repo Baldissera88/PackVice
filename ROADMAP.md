@@ -1,6 +1,10 @@
 # Roadmap
 
-What is planned after PackVice 3.1.0. Everything released so far is in [CHANGELOG.md](CHANGELOG.md).
+What is planned after PackVice 3.2.0. Everything released so far is in [CHANGELOG.md](CHANGELOG.md).
+
+## Released in 3.2.0
+
+- **Right-click in File Explorer** and the **version chip** of the other Vice tools. See CHANGELOG.md.
 
 ## Released in 3.1.0
 

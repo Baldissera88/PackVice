@@ -45,7 +45,7 @@ All apps, names, tenants and computers in the pictures are made up.
 
 **Open** (Ctrl+O) or a file dropped anywhere in the window opens the file on the right page: an MSI or MST in the **MSI editor**, an `.intunewin` in **Intune package**, a script in **Script to EXE / MSI**, a `.pvproj` or a folder in **Build MSI**, a `.pvapp` in **Library**, and any other file in **Analyze**.
 
-**Home** starts with the version card: the installed version, whether it is the MSI or the exe, its build date, and the answer of the update check with **Update**, **What's new** and **Check now**. Under it are your recent files and a card for each page. Select the pin of a file to keep it at the top. **Clear the list** removes the files that are not pinned.
+**Home** starts with PackVice's name and a small version chip after it, for example `3.2.0` with a dot: green when PackVice is up to date, grey when the last check could not be made, pulsing while it checks, and none when the update check is off. Point at the chip for the full line, such as "Up to date, checked at 09:14"; select it to open Settings > Updates. When a new version is ready, the chip turns pink and a slim bar under it offers **What's new** and **Update**. Under it are your recent files and a card for each page. Select the pin of a file to keep it at the top. **Clear the list** removes the files that are not pinned.
 
 **Handing a package on.** Most pages end with buttons such as **Test in Sandbox**, **Publish to Intune**, **PSADT package**, **Intune package** and **Save to library**. They open the next page with the app name, version, commands and detection rule already filled in, so you do not type them twice. You can change everything there.
 
@@ -394,6 +394,24 @@ The **Library** keeps the apps you packaged, so the next version starts from wha
 
 The files are not code signed in a PackVice release, so SmartScreen warns on a download, and AppLocker or WDAC need a signature you trust. Sign the packages you build for your own devices. Editing a file removes its signature, so sign last.
 
+## Right-click in File Explorer
+
+Right-click a file or folder in File Explorer and choose **PackVice** to open it straight on the page you want. On Windows 11 the menu is under **Show more options** (or press Shift+F10).
+
+| What you right-click | PackVice menu |
+|---|---|
+| `.msi` | Open in the MSI editor, Analyze, Run checks, Make an Intune package, Test in Sandbox |
+| `.mst` | Open in the MSI editor |
+| `.exe` | Analyze, Wrap in an MSI, Make an Intune package, Test in Sandbox, Edit version and icon, Sign |
+| `.ps1` | Make an EXE or MSI, Sign |
+| `.bat`, `.cmd`, `.vbs` | Make an EXE or MSI |
+| `.intunewin` | Open in PackVice |
+| A folder | Make an Intune package, Build an MSI from this folder |
+
+The MSI adds the menu for everyone on the PC. With the portable `PackVice.exe`, open **Settings > File Explorer** and select **Add PackVice to the right-click menu**: it is added for you only, without administrator rights, and opens that copy of PackVice. Select **Remove it** before you move or delete the exe. If you later install the MSI, Settings > File Explorer offers to remove the menu of the portable copy, so the installed one is used.
+
+PackVice never becomes the program that opens installers: a double-click on an `.msi` or `.exe` still runs it. Each right-click opens a new PackVice window.
+
 ## Command palette and keyboard shortcuts
 
 **Ctrl+K** (or Ctrl+P, or the search box in the top bar) opens the command palette. Type to find a page, an action of the page you are on, a recent file or a setting, and press Enter. It shows the keys next to the commands.
@@ -433,7 +451,7 @@ Select **Settings** in the sidebar (Ctrl+,). The search box at the top finds a s
 
 | Policy | Value | What it does |
 |---|---|---|
-| Turn off the update check | `DisableUpdateCheck` = 1 | No check, no update note. The version card on Home says "Updates are managed by your organization". Use it when you deploy PackVice yourself |
+| Turn off the update check | `DisableUpdateCheck` = 1 | No check, no update note. Settings > Updates says "Updates are managed by your organization", and the version chip shows no dot. Use it when you deploy PackVice yourself |
 | Turn off usage data | `DisableUsageData` = 1 | No counting, no question, and the user cannot turn it on |
 | Turn off Publish to Intune | `DisableGraphSignIn` = 1 | No sign-in, and the page is not in the sidebar |
 | Client ID for the sign-in to Intune | `GraphClientId` (text) | The app registration to sign in with. Must be a GUID |
@@ -446,7 +464,7 @@ Select **Settings** in the sidebar (Ctrl+,). The search box at the top finds a s
 
 ## Updates
 
-Every time PackVice opens, right after the window is shown, and then every 6 hours while PackVice is open, it asks GitHub for the latest release of PackVice. The version card on Home shows the answer. When there is a newer one, the card and the Activity panel say so. **Update** asks GitHub once more, so it never uses an older answer, then opens the update window, which shows each step: downloading, checking, closing PackVice, installing and starting again. PackVice downloads only from GitHub's own hosts, and checks the files against the release's `SHA256SUMS.txt` before it installs them.
+Every time PackVice opens, right after the window is shown, and then every 6 hours while PackVice is open, it asks GitHub for the latest release of PackVice. The version chip on Home shows the answer. When there is a newer one, the chip turns pink, and a slim bar on Home and the Activity panel say so. When a check fails, the chip, Settings > Updates and About say why in a few words: GitHub asked PackVice to wait (with the time of the next try), the proxy asked for a sign-in, the connection was not trusted (a proxy that inspects HTTPS), github.com could not be found, GitHub did not answer in time, or GitHub answered with a status such as 502 Bad Gateway. Settings > Updates has the **Details** of the last failed check. **Update** asks GitHub once more, so it never uses an older answer, then opens the update window, which shows each step: downloading, checking, closing PackVice, installing and starting again. PackVice downloads only from GitHub's own hosts, and checks the files against the release's `SHA256SUMS.txt` before it installs them.
 
 A portable `PackVice.exe` updates itself in place too. The check does not run, and nothing installs, while PackVice runs as SYSTEM, in Windows PE, during Windows setup or the Enrollment Status Page, or while a task sequence runs. Turn the check off in Settings > Updates, or for everyone with `DisableUpdateCheck`. **What's new** (Help menu, Settings > Updates) shows the changelog.
 
@@ -457,6 +475,7 @@ To deploy a new version with Intune or Configuration Manager, add the new MSI as
 ```
 PackVice.exe [file or folder]
   --page <id>
+  --to <id> <file or folder>
   --compare <a.msi> <b.msi>
   --check <file.msi>
   --theme <name>
@@ -470,12 +489,13 @@ PackVice.exe [file or folder]
 |---|---|
 | `file or folder` | Opens it on its page, like a drop |
 | `--page <id>` | Opens a page: `home`, `library`, `analyze`, `installed-apps`, `winget`, `msi-editor`, `msi-compare`, `build-msi`, `script`, `exe-resources`, `psadt`, `sign`, `intune-package`, `sandbox`, `publish` or `settings` |
+| `--to <id> <file or folder>` | Opens the file or folder on that page, as the right-click menu does, for example `--to sandbox "C:\Setup\Example Notes.msi"`. When the page cannot take that kind of file, the Activity panel says so and the file opens on its usual page |
 | `--compare <a.msi> <b.msi>` | Compare and check, with the two files |
 | `--check <file.msi>` | Compare and check, on the Checks tab |
 | `--theme <name>` | Light, Dark, Vice, Terminal, Amber or Synthwave, for this run only |
 | `--fold` | The sidebar starts folded, for this run only |
 | `--size <width>x<height>` | The window size, for example `1400x900` |
-| `--shot <file.png>` | Draws the window with made-up data into a picture and exits. Nothing is saved or sent in that run. `--scale` sets the display scale and `--select` picks one state of a page |
+| `--shot <file.png>` | Draws the window with made-up data into a picture and exits. Nothing is saved or sent in that run. `--scale` sets the display scale and `--select` picks one state of a page, and `--update <state>` the state of the version chip: `checking`, `uptodate`, `ready`, `noinstall`, `offline`, `waiting`, `untrusted`, `off` or `managed` |
 
 Options also work as `--page=analyze`, and a page ID also works without hyphens (`msicompare`). `--` ends the options, so the file names after it can start with `--`. An option or page ID that PackVice does not know is ignored, and the Activity panel says so. A `--shot` run with an unknown page ID prints it and exits with code 2. A `--shot` run ignores the saved theme, Activity panel and sidebar settings: it uses the Vice theme unless `--theme` is given, with the Activity panel closed and the sidebar open at 1200 pixels or wider. Several windows can run at once.
 

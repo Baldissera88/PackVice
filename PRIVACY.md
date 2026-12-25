@@ -6,7 +6,7 @@ It only connects to these places, and each can be turned off:
 
 | What | Where | When | Turn it off |
 |---|---|---|---|
-| Update check | `api.github.com` | At every start and every 6 hours while open. Only the request for the latest release is sent, nothing about you or your files. | **Settings > Updates > Check for updates**, or the policy `DisableUpdateCheck` |
+| Update check | `api.github.com` | Right after PackVice opens and every 6 hours while open, and when you select **Check now** (after GitHub asks PackVice to wait, the automatic checks wait until the time GitHub gives). Only the request for the latest release is sent, nothing about you or your files. | **Settings > Updates > Check for updates**, or the policy `DisableUpdateCheck` |
 | Download of an update | `github.com` and the GitHub addresses it redirects to | Only when you select **Install** | Do not select it, or the policy `DisableUpdateCheck` |
 | Sign in to Intune | `login.microsoftonline.com` | Only when you select **Sign in to Intune**, and to renew the sign-in while Stay signed in is on | Do not sign in, or the policy `DisableGraphSignIn` |
 | Publish to Intune, the list of apps and groups | `graph.microsoft.com` | Only after you sign in and use the Publish to Intune page. What you publish goes to Microsoft: the app information, the commands, the rules, the assignments and the content of the package. Groups are searched only when **Look up groups** is on. | Do not sign in, or the policy `DisableGraphSignIn` |
