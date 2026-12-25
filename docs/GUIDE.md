@@ -45,7 +45,7 @@ All apps, names, tenants and computers in the pictures are made up.
 
 **Open** (Ctrl+O) or a file dropped anywhere in the window opens the file on the right page: an MSI or MST in the **MSI editor**, an `.intunewin` in **Intune package**, a script in **Script to EXE / MSI**, a `.pvproj` or a folder in **Build MSI**, a `.pvapp` in **Library**, and any other file in **Analyze**.
 
-**Home** starts with PackVice's name and a small version chip after it, for example `3.2.0` with a dot: green when PackVice is up to date, grey when the last check could not be made, pulsing while it checks, and none when the update check is off. Point at the chip for the full line, such as "Up to date, checked at 09:14"; select it to open Settings > Updates. When a new version is ready, the chip turns pink and a slim bar under it offers **What's new** and **Update**. Under it are your recent files and a card for each page. Select the pin of a file to keep it at the top. **Clear the list** removes the files that are not pinned.
+**Home** starts with PackVice's name and a small version chip after it, for example `4.0.0` with a dot: green when PackVice is up to date, grey when the last check could not be made, pulsing while it checks, and none when the update check is off. Point at the chip for the full line, such as "Up to date, checked at 09:14"; select it to open Settings > Updates. When a new version is ready, the chip turns pink and a slim bar under it offers **What's new** and **Update**. Under it are your recent files and a card for each page. Select the pin of a file to keep it at the top. **Clear the list** removes the files that are not pinned.
 
 **Handing a package on.** Most pages end with buttons such as **Test in Sandbox**, **Publish to Intune**, **PSADT package**, **Intune package** and **Save to library**. They open the next page with the app name, version, commands and detection rule already filled in, so you do not type them twice. You can change everything there.
 
@@ -284,6 +284,68 @@ The report also shows:
 
 **What PackVice does and does not do.** The package folder is shared with the sandbox read-only, and PackVice never changes it. The test runs only inside the sandbox. PackVice writes its scripts and reads the results in `%LOCALAPPDATA%\PackVice\Sandbox\<date-time>-<id>`. An install that needs the network works when networking is on. An administrator can turn it off for everyone with `DisableSandboxNetworking`.
 
+## Test in Hyper-V
+
+Next to Windows Sandbox, Test in Sandbox and Capture an install can use a Hyper-V virtual machine on this PC. Use it when Windows Sandbox is not available, when you need a domain-joined or a specific Windows build, or for the update watch at night without anyone signed in.
+
+1. Make a Windows VM in Hyper-V Manager, sign in once with a local account, and take a checkpoint, for example `Clean`.
+2. In **Settings > Hyper-V**, choose the VM and the checkpoint, type the user name of the VM and select **Set password**. **Check** tells you what is missing.
+3. On **Test in Sandbox** (or **Capture an install**), choose **Test in: Hyper-V**.
+
+Before each run PackVice turns the VM off, goes back to the checkpoint, starts it and copies the package in with PowerShell Direct. The steps are the same as in Windows Sandbox. After the run it turns the VM off and goes back to the checkpoint, unless you turn off **Revert to the checkpoint after the test**. PackVice needs to run as administrator or as a member of Hyper-V Administrators; if you are an administrator, Windows asks once. The password is kept protected for your Windows account only. Policy `DisableHyperV` turns Hyper-V off in PackVice.
+
+## Test before publish
+
+Publish to Intune needs a passed test of the exact package: the install ended with a success code, the detection rule found the app, the uninstall ended with a success code, and the detection rule no longer found it. Leftovers are listed as warnings.
+
+PackVice recognizes "the exact package" by its contents, the commands and the detection rules, so building the same files again into a new `.intunewin` keeps the test, while any change to a file, a command or a rule needs a new test. Above the Publish button you see either *Tested: passed in Windows Sandbox on 24 December 2026 (this exact package)* or *Not tested* with **Test now**, which opens Test in Sandbox with the package and comes back to Publish.
+
+In **Settings > Test before publish** you can allow **Publish without a test**. PackVice then asks before it publishes and records that it did. Policy `TestGate` = 1 makes the test required for everyone, 0 lets users choose. The same gate applies to the command line and the update watch.
+
+## Capture an install
+
+**Capture an install** (under Build) turns a setup that cannot be made silent, or that you want to clean up, into an MSI or an MSIX.
+
+1. Choose the setup file and, if needed, its arguments. Choose **Install by hand** (you click through the setup in the window) or **Run silently**, and the environment: Windows Sandbox or Hyper-V.
+2. Select **Start capture**. PackVice records the machine, runs the setup, and when you select **Done installing** (or the silent setup ends) records it again and compares.
+3. **Review** shows what changed on three tabs: **Files**, **Registry**, and **Shortcuts and services**. Noise such as temp folders, logs and Windows Update is unticked, with the reason in **Why left out**. Untick anything else that does not belong; **Exclusions** keeps your own rules for next time.
+4. Select **Build MSI**, **Build MSIX** or **Save capture** (a `.pvcap` file you can open again later). After a build, **Test in Sandbox** tests the new package.
+
+The MSI gets the files, registry values, shortcuts and services. Files and settings in the user profile are listed but not put in the package, because the package installs for the whole machine. Drivers, COM registration as such, firewall rules and file permissions are not converted.
+
+## MSIX packages
+
+- **Build MSIX** on Capture an install writes an MSIX package with the files (in the VFS folders), the registry (as Registry.dat), one app per Start menu shortcut and the icon of the program. Give the publisher as the subject of your signing certificate, for example `CN=Example Corp`. When `makeappx.exe` from the Windows SDK is found, PackVice can use it to compress the package (Settings > Capture an install).
+- **Analyze** opens `.msix` and `.appx` files and shows the identity, version, capabilities, apps and signature.
+- **Sign** signs `.msix` files and warns when the publisher in the package is not the subject of the certificate, because Windows then refuses to install it.
+
+Services, COM servers and shell extensions in an MSIX are not converted; PackVice warns about them.
+
+## Blueprints
+
+A blueprint is a company template: the settings you use for every package of one company or customer. Make them in **Settings > Blueprints** (**New**, **Edit**, **Duplicate**, **Import**, **Export**, **Default blueprint**).
+
+A blueprint holds a name pattern such as `{Publisher} {Name} {Version}`, the publisher, owner, information and privacy links, the MSI manufacturer and PSADT vendor and logo, the Intune defaults (install as system or user, restart, maximum run time, return codes, architectures, minimum Windows, requirements, assignments and notifications), the detection preference, the output folder, the signing certificate and the pilot group for the update watch.
+
+Intune package, Publish to Intune, PSADT package and Build MSI have a **Blueprint** bar: choose one and select **Apply**. **Only empty fields** keeps what you already filled in. The chosen blueprint is remembered for a library app.
+
+Blueprints are `.pvblueprint` files. Policy `BlueprintFolder` points everyone to a shared folder, and policy `Blueprint` forces one blueprint and locks the bar.
+
+## Package documentation
+
+**Documentation** on a library version, **Save documentation** on a test result, and **Save documentation** after a publish write one document for the package: app and version, source file with hash and signature, commands, detection rules, requirements, the test result with leftovers and screenshots, the Intune settings and the version history. It is one HTML file that prints well (print it to PDF from the browser) and a Markdown file, in the `docs` folder of the app in the library. From the command line: `doc --app <name>`.
+
+## Update watch
+
+**Update watch** (under Intune) keeps library apps up to date in Intune, on your own PC, without a cloud service.
+
+1. In the Library, choose an app and select **Watch for updates**. Choose the source (winget, or a GitHub repository with a file pattern), whether to publish by itself, how (a new app that supersedes the old one, or a separate app), the pilot group (object ID) and how many days the pilot lasts (3 by default).
+2. **Update watch** lists the watched apps with the newest version, the stage and the next step. **Check now** looks for new versions; **Run next step** does the next step for an app.
+
+For a new version the watch downloads the installer and checks it against the hash in the winget manifest or the GitHub release (without a hash it stops, unless Settings or policy `AllowUnhashedDownloads` allows it), builds the package with the settings of the last version and the app's blueprint, tests it, publishes it as Required to the pilot group, and after the pilot days gives it the assignments of the old app. It stops with a reason at any step that fails, and never publishes an untested package.
+
+**Schedule** makes a Windows scheduled task that runs `PackVice.com watch run` every night. With Windows Sandbox the task runs only while you are signed in, because Windows Sandbox needs a desktop; with Hyper-V it can run without anyone signed in. For publishing without you, set up app sign-in (below). Policy `DisableUpdateWatch` turns the watch off.
+
 ## Publish to Intune
 
 **Publish to Intune** creates a Win32 app in your tenant from a package.
@@ -498,6 +560,24 @@ PackVice.exe [file or folder]
 | `--shot <file.png>` | Draws the window with made-up data into a picture and exits. Nothing is saved or sent in that run. `--scale` sets the display scale and `--select` picks one state of a page, and `--update <state>` the state of the version chip: `checking`, `uptodate`, `ready`, `noinstall`, `offline`, `waiting`, `untrusted`, `off` or `managed` |
 
 Options also work as `--page=analyze`, and a page ID also works without hyphens (`msicompare`). `--` ends the options, so the file names after it can start with `--`. An option or page ID that PackVice does not know is ignored, and the Activity panel says so. A `--shot` run with an unknown page ID prints it and exits with code 2. A `--shot` run ignores the saved theme, Activity panel and sidebar settings: it uses the Vice theme unless `--theme` is given, with the Activity panel closed and the sidebar open at 1200 pixels or wider. Several windows can run at once.
+
+### Commands for scripts and scheduled tasks
+
+`PackVice.com` (next to `PackVice.exe`) runs commands without a window, waits for them, and gives an exit code. In a command prompt `PackVice <command>` runs it.
+
+| Command | What it does |
+|---|---|
+| `test --app <name> [--version <v>] [--env sandbox\|hyperv]` | Tests a library version, or `--source <folder> --setup <file>` a package |
+| `build msi --project <x.pvproj>` / `build msi --capture <x.pvcap>` / `build msix --capture <x.pvcap> --publisher <CN=...>` | Builds an MSI or MSIX |
+| `package --source <folder> --setup <file> --out <folder>` | Makes an `.intunewin` file |
+| `publish --app <name> [--version <v>] --mode new\|update\|supersede` | Publishes through the test gate |
+| `doc --app <name> [--version <v>] [--format html,md]` | Writes the package documentation |
+| `watch run [--app <name>] [--dry-run]`, `watch install-task [--at 03:00]`, `watch remove-task` | Runs the update watch, or schedules it |
+| `signin app --tenant <id> --client-id <id> (--cert <thumbprint> \| --secret-stdin)`, `signin status`, `signin clear` | App sign-in for unattended use |
+
+`--json` gives one JSON object `{ok, code, command, message, data}`. Exit codes: 0 done, 1 failed, 2 wrong use, 3 blocked by the test gate, 4 sign-in needed, 5 no test environment, 6 cancelled. Each run writes a log in `%LOCALAPPDATA%\PackVice\Logs` that LogVice reads; it holds option names, never their values.
+
+**App sign-in.** A scheduled task cannot sign in in a browser. Register an app in Entra ID with the application permissions `DeviceManagementApps.ReadWrite.All` and `Group.Read.All`, give it a certificate (recommended) or a secret, and run `signin app` once, or use **Settings > Automation**. The secret is read from the input, never from the command line, and kept protected for your Windows account. Policy `DisableAppSignIn` turns it off.
 
 ## Privacy
 

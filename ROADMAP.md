@@ -1,6 +1,10 @@
 # Roadmap
 
-What is planned after PackVice 3.2.0. Everything released so far is in [CHANGELOG.md](CHANGELOG.md).
+What is planned after PackVice 4.0.0. Everything released so far is in [CHANGELOG.md](CHANGELOG.md).
+
+## Released in 4.0.0
+
+- **Capture an install** (repackager) and **MSIX packages**, **Hyper-V** next to Windows Sandbox, **Test before publish**, **Blueprints**, **Package documentation**, the **Update watch** and **commands for scripts** (`PackVice.com`). See CHANGELOG.md.
 
 ## Released in 3.2.0
 
@@ -12,20 +16,14 @@ What is planned after PackVice 3.2.0. Everything released so far is in [CHANGELO
 
 ## Next
 
-### 1. MSIX packages
+### 1. More MSIX
 
-PackVice packages Win32 apps. Many apps now come as MSIX, and winget lists them.
-
-- **Read an MSIX or APPX.** Show the identity, version, capabilities and signature in Analyze.
 - **Publish as a line-of-business app.** Upload an MSIX to Intune, with the same update and supersede steps as a Win32 app.
-- **Sign it.** Sign MSIX files on the Sign page.
+- **Fix-ups and bundles.** Package Support Framework fix-ups, modification packages and `.msixbundle`.
 
-### 2. Repackaging and capture
+### 2. More from a capture
 
-Some apps have only a setup EXE that cannot be made silent.
-
-- **Capture an install.** Run the setup in Windows Sandbox, compare the machine before and after, and build an MSI from what changed. The Sandbox already records the new uninstall entries.
-- **Review before you build.** Show the files, registry values and shortcuts it found, so you can remove what does not belong.
+- **Per-user parts, COM and drivers.** Put files and settings from the user profile, COM registration and drivers in the package, instead of only listing them.
 
 ### 3. Configuration Manager applications
 
@@ -37,7 +35,7 @@ PackVice builds the package and the detection rule. The same work is needed for 
 ### 4. Bulk publish
 
 - **Publish several apps in one go.** Pick apps in the library and publish the newest version of each, with a summary of what worked.
-- **Update from winget for many apps.** **Check winget** for the whole library at once, with a list of the apps that have a newer version.
+- **More rings in the update watch.** More than a pilot and everyone, with a notice in Teams or by mail.
 
 ### 5. Dependencies and more Intune settings
 

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="750ED98A-7AD6-43C6-A90D-39DD5E09634C" Name="PackVice" Language="1033"
-           Version="3.2.0" Manufacturer="Daniel L. Baldissera"
+  <Product Id="92D4DF7F-D615-49F8-8FF3-7101CC0E7F03" Name="PackVice" Language="1033"
+           Version="4.0.0" Manufacturer="Daniel L. Baldissera"
            UpgradeCode="7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64"
              Description="PackVice - MSI, MST, EXE and Intune packaging tool" />
@@ -37,14 +37,14 @@
       <Directory Id="ProgramFiles64Folder">
         <Directory Id="INSTALLDIR" Name="PackVice">
           <Component Id="PackViceExe" Guid="2B7B0E6C-4A64-4C0B-8D8E-3B0C2F5D7A11" Win64="yes">
-            <File Id="PackViceExe" Source="PackVice.exe" KeyPath="yes" DefaultVersion="3.2.0.0">
+            <File Id="PackViceExe" Source="PackVice.exe" KeyPath="yes" DefaultVersion="4.0.0.0">
               <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="PackVice"
                         WorkingDirectory="INSTALLDIR" Icon="PackVice.ico" Advertise="yes" />
             </File>
           </Component>
           <!-- The console build of the same program, for the command line. It is in the MSI only, not a release file of its own. -->
           <Component Id="PackViceCom" Guid="F78DF119-A885-4D17-8C5F-8C512F475D4A" Win64="yes">
-            <File Id="PackViceCom" Source="PackVice.com" KeyPath="yes" DefaultVersion="3.2.0.0" />
+            <File Id="PackViceCom" Source="PackVice.com" KeyPath="yes" DefaultVersion="4.0.0.0" />
           </Component>
           <Component Id="ProjectIcon" Guid="9E4D1F7A-6C2B-4E55-B1D3-7A8C9F0E2B34" Win64="yes">
             <File Id="ProjectIcon" Source="PackViceProject.ico" KeyPath="yes" />

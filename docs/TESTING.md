@@ -119,7 +119,7 @@ Use the test tenant.
 
 - [ ] **What is sent** shows exactly what would be sent. Turn usage data on and off. The policy `DisableUsageData` turns it off for good.
 - [ ] **Report a problem** and **Suggest a feature** show the text before it leaves, and open the GitHub form or the e-mail.
-- [ ] `policy/PackVice.admx` and `policy/en-US/PackVice.adml` load in the Group Policy editor (copy them to `PolicyDefinitions`), and every policy in them works: `DisableUpdateCheck`, `DisableUsageData`, `DisableGraphSignIn`, `GraphClientId`, `GraphTenant`, `DisableWinget`, `DisablePsadtDownload`, `LibraryFolder`, `DisableSandboxNetworking` and `BlockWingetHashMismatch`.
+- [ ] `policy/PackVice.admx` and `policy/en-US/PackVice.adml` load in the Group Policy editor (copy them to `PolicyDefinitions`), and every policy in them works: `DisableUpdateCheck`, `DisableUsageData`, `DisableGraphSignIn`, `GraphClientId`, `GraphTenant`, `DisableWinget`, `DisablePsadtDownload`, `LibraryFolder`, `DisableSandboxNetworking`, `BlockWingetHashMismatch`, `TestGate`, `DisableHyperV`, `BlueprintFolder`, `Blueprint`, `DisableUpdateWatch`, `DisableAppSignIn` and `AllowUnhashedDownloads`.
 
 ## 13. Command line and pictures
 
@@ -127,6 +127,17 @@ Use the test tenant.
 - [ ] `PackVice.exe -- --odd.msi` opens a file whose name starts with `--`.
 - [ ] `PackVice.exe --page home --theme vice --size 1400x900 --shot home.png` writes the picture and exits, with the Activity panel closed and the sidebar open, also on a PC where both are saved otherwise. With an unknown page ID it exits with code 2.
 - [ ] Each picture in `docs/images` shows made-up data only, no real tenant, user, computer or company.
+
+## 14. New in 4.0
+
+- [ ] **Hyper-V.** Settings > Hyper-V: choose a VM and checkpoint, set the user and password, **Check** passes. As a non-administrator it says what is missing. Test in Sandbox with Test in: Hyper-V installs, detects, uninstalls and reverts the VM; the result is the same as in Windows Sandbox. Networking off by option disconnects the VM.
+- [ ] **Test before publish.** Publish shows *Not tested* for a new package and blocks; **Test now** tests and comes back, then *Tested: passed*. Rebuilding the same files keeps the pass; changing a command needs a new test. With the override allowed, **Publish without a test** asks and is recorded. Policy `TestGate` = 1 removes the override.
+- [ ] **Capture an install.** By hand in Windows Sandbox and in Hyper-V, and silently: **Done installing**, the review lists files, registry and shortcuts, noise is unticked with a reason. **Build MSI** installs and uninstalls cleanly (ICE checks in Compare and check), with its registry values, shortcuts and a service. **Save capture** and open it again.
+- [ ] **MSIX.** **Build MSIX** from a capture; sign it with a certificate whose subject is the publisher; `Add-AppxPackage` installs it and the Start menu shows the app; `makeappx unpack /v` accepts it. Analyze opens it. Sign warns when the publisher differs.
+- [ ] **Blueprints.** New, edit, duplicate, export, import. **Apply** on Intune package, Publish, PSADT package and Build MSI, with and without **Only empty fields**. Policy `Blueprint` locks the bar; `BlueprintFolder` reads a share.
+- [ ] **Documentation** from the Library, a test result and after a publish: the HTML opens, prints to PDF on A4, shows the test and screenshots; the Markdown matches.
+- [ ] **Update watch.** Watch an app from winget and one from GitHub; **Check now** finds a new version; **Run next step** downloads (hash checked), builds, tests, publishes to the pilot group, and after the pilot days widens to the old assignments. A download without a hash stops. **Schedule** creates the task; it runs at night with Hyper-V without anyone signed in, and with Windows Sandbox while signed in.
+- [ ] **Commands.** `PackVice --version`, `PackVice help`, `PackVice test --app <name> --json`, `PackVice publish ... --json` (exit 3 when not tested), `PackVice signin app ... --secret-stdin` from PowerShell, `PackVice signin status`. `PackVice.com` never opens a window; the log in `%LOCALAPPDATA%\PackVice\Logs` opens in LogVice and holds no secrets.
 
 ## Reporting what you find
 

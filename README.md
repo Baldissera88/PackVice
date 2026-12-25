@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 3.2.0" src="https://img.shields.io/badge/version-3.2.0-005fb8">
+  <img alt="Version 4.0.0" src="https://img.shields.io/badge/version-4.0.0-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -34,14 +34,27 @@ PackVice is for endpoint admins who package apps for Intune and Configuration Ma
   </tr>
 </table>
 
-## What's new in 3.2
+## What's new in 4.0
 
 See the [changelog](CHANGELOG.md) for every detail.
 
-- **Right-click in File Explorer.** A **PackVice** submenu on `.msi`, `.mst`, `.exe`, `.ps1`, `.bat`, `.cmd`, `.vbs`, `.intunewin` files and folders opens the file straight on the page you want: the MSI editor, Analyze, Run checks, Wrap in an MSI, Make an Intune package, Test in Sandbox, Edit version and icon, Sign or Make an EXE or MSI. The portable exe adds it for you in Settings > File Explorer. Installers still run on a double-click.
-- **A small version chip** after the name on Home, instead of the big card, and a slim bar only when a new version is ready. The same as in the other Vice tools.
-- **Why a check failed**, in a few words: GitHub asked PackVice to wait, the proxy wants a sign-in, the connection was not trusted, github.com could not be found, no answer in time, or a status such as 502.
-- **`--to <page> <file>`** opens a file on a given page from the command line.
+- **Capture an install.** Run a setup in a clean Windows Sandbox or Hyper-V VM, review what it changed, and build a clean MSI or MSIX from it.
+- **MSIX packages.** Build, open and sign MSIX files.
+- **Hyper-V next to Windows Sandbox** for tests and captures, back to your checkpoint every time.
+- **Test before publish.** Only a package that passed a test (install, detect, uninstall, gone) is published, in the window, from scripts and from the update watch.
+- **Blueprints.** Company templates for names, publisher, Intune defaults and more, applied with one click.
+- **Package documentation.** One printable document per package, with the test result.
+- **Update watch.** New versions from winget or GitHub are downloaded, checked, built, tested and published to a pilot group, then to everyone, on your own PC.
+- **Commands for scripts.** `PackVice.com test|build|package|publish|doc|watch|signin`, with exit codes and JSON.
+
+<details>
+<summary><b>What came in 3.2</b></summary>
+
+- A **PackVice** submenu in File Explorer for installers, scripts, packages and folders.
+- A small version chip on Home and a slim bar when a new version is ready.
+- Why an update check failed, in a few words.
+
+</details>
 
 <details>
 <summary><b>What came in 3.1</b></summary>
@@ -123,7 +136,7 @@ Select a page in the sidebar, press Alt+1 to Alt+9 for the first nine, or press 
 
 | Page | What it does |
 |---|---|
-| **Analyze** | Reads an EXE or MSI. Shows the installer type (Inno Setup, NSIS, InstallShield, WiX Burn, Advanced Installer, Squirrel, self-extracting archives), silent install and uninstall commands, MSI product and upgrade codes, install scope, public properties and detection details |
+| **Analyze** | Reads an EXE or MSI. Shows the installer type (Inno Setup, NSIS, InstallShield, WiX Burn, Advanced Installer, Squirrel, self-extracting archives), silent install and uninstall commands, MSI product and upgrade codes, install scope, public properties and detection details. Opens MSIX and APPX packages too |
 | **Installed apps** | Lists the apps installed on this PC or another one from the uninstall keys. Shows the product code, the silent uninstall command and a detection rule for each, and exports the list to CSV |
 | **Winget** | Searches the winget catalog, shows the installers of a version and downloads one, checked against the hash in the manifest. Builds an app package from it |
 | **MSI editor** | Opens an MSI like Orca. Edit cells, add and delete rows, filter, import and export tables as `.idt`, add, replace and save files such as icons, edit summary information. Save to the MSI, or save your changes as an MST and leave the MSI untouched |
@@ -141,11 +154,12 @@ Select a page in the sidebar, press Alt+1 to Alt+9 for the first nine, or press 
 
 | Page | What it does |
 |---|---|
-| **Build MSI** | Builds a per-machine MSI from a folder or files. Sets product details, shortcuts, an icon, and optional install and uninstall commands that run as SYSTEM. Use it to wrap a setup EXE or a script in an MSI. Older versions are removed on upgrade and downgrades are blocked |
+| **Build MSI** | Builds a per-machine MSI from a folder or files. Sets product details, shortcuts, an icon, and optional install and uninstall commands that run as SYSTEM. Use it to wrap a setup EXE or a script in an MSI. Also writes registry values and services. Older versions are removed on upgrade and downgrades are blocked |
+| **Capture an install** | Runs a setup in a clean Windows Sandbox or Hyper-V VM, by hand or silently, and shows the files, registry values, shortcuts and services it changed. Untick what does not belong and build an MSI or an MSIX, or save the capture |
 | **Script to EXE / MSI** | Wraps a `.ps1`, `.cmd`, `.bat`, `.vbs`, `.js`, `.wsf` or `.py` script in an EXE with your version info and icon, or sends it to Build MSI |
 | **EXE version and icon** | Replaces the version information and main icon of an EXE or DLL |
 | **PSADT package** | Makes a PowerShell App Deployment Toolkit folder for an app, with the welcome dialog, the install, uninstall and repair commands |
-| **Sign** | Signs EXE, DLL, MSI, MST and script files with a certificate from your store or a `.pfx` file, with a timestamp. Checks existing signatures |
+| **Sign** | Signs EXE, DLL, MSI, MST, MSIX and script files with a certificate from your store or a `.pfx` file, with a timestamp. Checks existing signatures |
 
 ![Build MSI with the product details and the commands](docs/images/build-msi.png)
 
@@ -154,8 +168,9 @@ Select a page in the sidebar, press Alt+1 to Alt+9 for the first nine, or press 
 | Page | What it does |
 |---|---|
 | **Intune package** | Creates `.intunewin` files in the format of the Microsoft Win32 Content Prep Tool, and extracts existing ones. Shows install, uninstall and detection details for the Intune app |
-| **Test in Sandbox** | Installs the app in Windows Sandbox, checks that the detection rules find it, uninstalls it and checks that they no longer do. Reports exit codes, new uninstall entries, what the uninstall left behind and logs, and suggests a silent uninstall command to fix it. Hands a detection rule or an uninstall command back to the package |
-| **Publish to Intune** | Uploads the package to Intune as a new app, an update of an app, or a new app that supersedes another. Optional assignments |
+| **Test in Sandbox** | Installs the app in Windows Sandbox, checks that the detection rules find it, uninstalls it and checks that they no longer do. Reports exit codes, new uninstall entries, what the uninstall left behind and logs, and suggests a silent uninstall command to fix it. Hands a detection rule or an uninstall command back to the package. Runs in a Hyper-V VM too, and keeps the result for Test before publish |
+| **Publish to Intune** | Uploads the package to Intune as a new app, an update of an app, or a new app that supersedes another. Optional assignments. Needs a passed test of the exact package, and applies a blueprint with one click |
+| **Update watch** | Watches library apps in winget or GitHub, and builds, tests and publishes a new version to a pilot group, then to everyone, by hand or every night |
 
 ![Test in Sandbox with the result of a run](docs/images/sandbox.png)
 
@@ -206,8 +221,8 @@ The account also needs an Intune role that can create and assign apps, such as I
 | Setting | Value |
 |---|---|
 | Install command | `msiexec /i PackVice.msi /qn` |
-| Uninstall command | `msiexec /x {750ED98A-7AD6-43C6-A90D-39DD5E09634C} /qn` |
-| Detection | MSI product code `{750ED98A-7AD6-43C6-A90D-39DD5E09634C}` (version 3.2.0) |
+| Uninstall command | `msiexec /x {92D4DF7F-D615-49F8-8FF3-7101CC0E7F03} /qn` |
+| Detection | MSI product code `{92D4DF7F-D615-49F8-8FF3-7101CC0E7F03}` (version 4.0.0) |
 | Upgrade code | `{7C1E5B52-3D0A-4F0E-9A63-5B8E0D2A6F41}` (the same for every version) |
 
 Each new version has a new product code, listed in the [changelog](CHANGELOG.md) and in the release notes. To deploy a new version with Intune or Configuration Manager, add it as a new app that supersedes the earlier one and detects the new product code.
@@ -254,6 +269,17 @@ PackVice.exe [file or folder]
   --select <text>             What a picture shows when a page has more than one state
   --                          The rest are file names, also one that starts with --
 ```
+
+`PackVice.com`, installed next to `PackVice.exe`, runs commands without a window, for scripts, scheduled tasks and pipelines:
+
+```
+PackVice test --app "Example Notes" --env hyperv
+PackVice build msi --capture ExampleNotes.pvcap
+PackVice publish --app "Example Notes" --mode supersede --json
+PackVice watch install-task --at 03:00
+```
+
+Exit codes: 0 done, 1 failed, 2 wrong use, 3 blocked by the test gate, 4 sign-in needed, 5 no test environment, 6 cancelled. See the [guide](docs/GUIDE.md#commands-for-scripts-and-scheduled-tasks).
 
 Page IDs: `home`, `library`, `analyze`, `installed-apps`, `winget`, `msi-editor`, `msi-compare`, `build-msi`, `script`, `exe-resources`, `psadt`, `sign`, `intune-package`, `sandbox`, `publish` and `settings`. A file or folder on the command line opens on its page, like a drop. A page ID can also be written without hyphens (`msicompare`). An option or page ID that PackVice does not know is ignored, and the Activity panel says so. A `--shot` run with an unknown page ID prints it and exits with code 2. A `--shot` run changes no setting.
 
